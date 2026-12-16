@@ -98,6 +98,7 @@ class ContextManager:
         self._rolled_turns_total: int = 0
         self._rolled_snippets: list[str] = []
         self._compaction_count: int = 0
+        self._goal_summary: str = ""
 
     @property
     def track(self) -> str:
@@ -127,6 +128,15 @@ class ContextManager:
         """Update collage attachment mode for future turns (never mutates existing turns)."""
         self._collage_mode = mode
 
+    def set_max_turns(self, max_turns: int) -> None:
+        """Update rolling visual-turn capacity without mutating already-built KV prefix."""
+        self._max_turns = max(2, int(max_turns))
+        self._keep_recent_turns = max(1, min(self._keep_recent_turns, self._max_turns - 1))
+
+    def set_goal_summary(self, summary: str) -> None:
+        """Persist a compact goal ledger string preserved verbatim across rollover compactions."""
+        self._goal_summary = " ".join(str(summary or "").strip().splitlines())[:240]
+
     def _compact_rollover(self) -> None:
         """Roll older turns into a 1-line text summary, keeping most recent 2 visual turns."""
         keep = min(self._keep_recent_turns, len(self._turns))
@@ -142,11 +152,12 @@ class ContextManager:
         # Keep only the latest 4 rolled snippets to keep summary strictly 1 line
         self._rolled_snippets = self._rolled_snippets[-4:]
         recap = " → ".join(self._rolled_snippets) if self._rolled_snippets else "前序操作已完成"
+        goal_clause = f"当前目标账本：{self._goal_summary}；" if self._goal_summary else ""
 
         summary_user = {
             "role": "user",
             "content": (
-                f"[PRIOR_CONTEXT_SUMMARY] 已完成前 {self._rolled_turns_total} 轮操作"
+                f"[PRIOR_CONTEXT_SUMMARY] {goal_clause}已完成前 {self._rolled_turns_total} 轮操作"
                 f"（概要：{recap}）；以下保留最近 {len(kept)} 轮视觉上下文。"
             ),
         }
@@ -286,6 +297,7 @@ class ContextManager:
         self._rolled_turns_total = 0
         self._rolled_snippets.clear()
         self._compaction_count = 0
+        self._goal_summary = ""
 
 
 __all__ = [

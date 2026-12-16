@@ -958,9 +958,30 @@ class MainWindow(QMainWindow):
         env_info_row.addWidget(self.api_key_status_lbl)
         engine_card.body_layout.addLayout(env_info_row)
 
+        steps_row = QHBoxLayout()
+        steps_row.setSpacing(10)
+        steps_lbl = QLabel("单任务最大步数", engine_card)
+        steps_row.addWidget(steps_lbl)
+        self.max_steps_spin = self._make_spin(engine_card)
+        self.max_steps_spin.setRange(0, 500)
+        self.max_steps_spin.setSingleStep(10)
+        self.max_steps_spin.setSuffix(" 步")
+        self.max_steps_spin.setSpecialValueText("不限制")
+        self.max_steps_spin.setToolTip(
+            "单次指令允许执行的最大步数；设为 0 表示不限制，复杂多步任务建议 50~200 步（默认 50 步）"
+        )
+        steps_row.addWidget(self.max_steps_spin)
+        steps_hint = QLabel("0 = 不限制 · 复杂任务可调至 50~200 步", engine_card)
+        steps_hint.setProperty("role", "muted")
+        steps_row.addWidget(steps_hint, 1)
+        engine_card.body_layout.addLayout(steps_row)
+
         # Rarely-changed engine parameters are folded away (progressive disclosure).
         self.engine_advanced = CollapsibleSection(
-            "高级引擎参数", "Base URL · Fast-Track 模型 · Verifier 思考强度", engine_card, tokens=self._tokens
+            "高级引擎参数",
+            "Base URL · Fast-Track 模型 · Verifier 强度与校验间隔",
+            engine_card,
+            tokens=self._tokens,
         )
         self._sections.append(self.engine_advanced)
         engine_form = QFormLayout()
@@ -980,6 +1001,15 @@ class MainWindow(QMainWindow):
         self.verifier_effort_combo.addItem("low — 低思考极速校验 (推荐)", "low")
         self.verifier_effort_combo.addItem("medium — 中等思考深度校验", "medium")
         engine_form.addRow("Verifier 强度", self.verifier_effort_combo)
+
+        self.verifier_every_k_spin = self._make_spin(engine_card)
+        self.verifier_every_k_spin.setRange(1, 20)
+        self.verifier_every_k_spin.setSingleStep(1)
+        self.verifier_every_k_spin.setSuffix(" 步")
+        self.verifier_every_k_spin.setToolTip(
+            "每隔 N 步自动触发后台 Verifier 目标对齐与偏差校验（默认每 3 步）"
+        )
+        engine_form.addRow("后台校验间隔", self.verifier_every_k_spin)
         self.engine_advanced.body_layout.addLayout(engine_form)
         engine_card.body_layout.addWidget(self.engine_advanced)
         lay0.addWidget(engine_card)
@@ -2120,6 +2150,8 @@ class MainWindow(QMainWindow):
         # Engine
         self.base_url_edit.setText(cfg.model.base_url)
         self.fast_model_edit.setText(cfg.model.fast_model)
+        self.max_steps_spin.setValue(int(cfg.model.max_steps_per_epoch))
+        self.verifier_every_k_spin.setValue(int(cfg.model.verifier_every_k_steps))
         eff_idx = self.verifier_effort_combo.findData(cfg.model.verifier_effort)
         if eff_idx >= 0:
             self.verifier_effort_combo.setCurrentIndex(eff_idx)
@@ -2211,6 +2243,8 @@ class MainWindow(QMainWindow):
 
         raw["model"]["base_url"] = self.base_url_edit.text().strip() or "https://api.deepseek.com"
         raw["model"]["fast_model"] = self.fast_model_edit.text().strip() or "deepseek-flash"
+        raw["model"]["max_steps_per_epoch"] = int(self.max_steps_spin.value())
+        raw["model"]["verifier_every_k_steps"] = int(self.verifier_every_k_spin.value())
         raw["model"]["verifier_effort"] = self.verifier_effort_combo.currentData() or "low"
 
         raw["vision"]["collage_mode"] = (

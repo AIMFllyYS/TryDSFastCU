@@ -854,3 +854,88 @@ def test_v020_phys_to_abs_with_flags_and_window_listing() -> None:
     assert isinstance(titles, list)
     assert len(titles) <= 6
 
+
+def test_v040_release_active_inputs_drag_virtualdesk_nullsafe_and_window_matching(
+    monkeypatch: pytest.MonkeyPatch,
+    block_live_win32_side_effects: None,
+) -> None:
+    from try_ds_fast_cu.actuator import (
+        clean_window_title,
+        match_window_title,
+        release_active_inputs,
+    )
+    from try_ds_fast_cu.core.display import MOUSEEVENTF_VIRTUALDESK, DisplayGeometry
+
+    # 1. Zero-width Unicode chars in Microsoft Edge titles are stripped & matched cleanly
+    raw_edge = "DeepSeek 开放平台 - 个人 - Microsoft\u200b Edge"
+    cleaned_edge = clean_window_title(raw_edge)
+    assert "\u200b" not in cleaned_edge
+    assert cleaned_edge == "DeepSeek 开放平台 - 个人 - Microsoft Edge"
+    assert match_window_title("Microsoft Edge", raw_edge) >= 80
+    assert match_window_title("浏览器", raw_edge) >= 40
+    assert match_window_title("微信", "WeChat") >= 40
+    assert match_window_title("记事本", "无标题 - Notepad") >= 40
+    assert match_window_title("完全无关窗口", raw_edge) == 0
+
+    # 2. drag() uses MOUSEEVENTF_VIRTUALDESK when live DisplayGeometry spans multiple monitors
+    dual_geom = DisplayGeometry(
+        width=2560,
+        height=1600,
+        dpi_scale=1.5,
+        virtual_x=-1920,
+        virtual_y=0,
+        virtual_width=4480,
+        virtual_height=1600,
+        monitor_count=2,
+    )
+    monkeypatch.setattr(win32_input, "probe_display_geometry", lambda: dual_geom)
+    drag_batches: list[list[INPUT]] = []
+
+    def _spy_send(inputs: list[INPUT], *, dry_run: bool = False) -> int:
+        drag_batches.append(list(inputs))
+        return len(inputs)
+
+    monkeypatch.setattr(win32_input, "_send_inputs", _spy_send)
+    drag(100, 100, 600, 500, dual_geom, steps=3, dry_run=True)  # type: ignore[arg-type]
+    move_flags = [
+        inp.mi.dwFlags
+        for batch in drag_batches
+        for inp in batch
+        if inp.type == INPUT_MOUSE and (inp.mi.dwFlags & win32_input.MOUSEEVENTF_MOVE)
+    ]
+    assert move_flags and all(f & MOUSEEVENTF_VIRTUALDESK for f in move_flags)
+    assert drag_batches[-1][-1].mi.dwFlags == MOUSEEVENTF_LEFTUP
+
+    # 3. release_active_inputs() releases any tracked stuck mouse button & modifier VK idempotently
+    released_batches: list[list[INPUT]] = []
+    monkeypatch.setattr(
+        win32_input,
+        "_send_inputs",
+        lambda inputs, *, dry_run=False: (released_batches.append(list(inputs)) or len(inputs)),
+    )
+    win32_input._track_mouse_button("left", True)
+    win32_input._track_vk(VK_MAP["ctrl"], True)
+    released_count = release_active_inputs(dry_run=True)
+    assert released_count == 2
+    assert len(released_batches) == 1
+    assert any(
+        inp.type == INPUT_MOUSE and inp.mi.dwFlags == MOUSEEVENTF_LEFTUP
+        for inp in released_batches[0]
+    )
+    assert any(
+        inp.type == win32_input.INPUT_KEYBOARD
+        and inp.ki.wVk == VK_MAP["ctrl"]
+        and (inp.ki.dwFlags & win32_input.KEYEVENTF_KEYUP)
+        for inp in released_batches[0]
+    )
+    assert release_active_inputs(dry_run=True) == 0
+
+    # 4. ActionExecutor handles null optional params safely & exposes release_active_inputs()
+    executor = ActionExecutor(MonitorSpec(width=1920, height=1080), dry_run=True)
+    assert executor.execute(ActionSpec(op="click", params={"x": 500, "y": 500, "button": None})).ok is True
+    assert executor.execute(ActionSpec(op="type_text", params={"text": "hi", "method": None})).ok is True
+    assert executor.execute(ActionSpec(op="key_press", params={"key": "enter", "repeat": None})).ok is True
+    assert executor.execute(ActionSpec(op="drag", params={"x": 100, "y": 100, "to_x": 300, "to_y": 300, "duration_ms": None})).ok is True
+    assert executor.release_active_inputs() == 0
+
+

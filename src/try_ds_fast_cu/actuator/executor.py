@@ -68,6 +68,10 @@ class ActionExecutor:
         """Delegate deterministic risk classification to `LocalSafetyGuard`."""
         return self._safety_guard.classify_risk(action)
 
+    def release_active_inputs(self) -> int:
+        """Release any mouse buttons or modifier keys tracked as pressed by our actuator."""
+        return win32_input.release_active_inputs(dry_run=self._dry_run)
+
     def execute(
         self,
         action: ActionSpec,
@@ -146,8 +150,8 @@ class ActionExecutor:
                 x,
                 y,
                 spec,
-                button=str(p.get("button", "left")),
-                duration_ms=int(p.get("duration_ms", 20)),
+                button=str(p.get("button") or "left"),
+                duration_ms=int(p.get("duration_ms") or 20),
                 dry_run=dry_run,
                 abort_flag=abort_flag,
             )
@@ -158,8 +162,8 @@ class ActionExecutor:
                 x,
                 y,
                 spec,
-                button=str(p.get("button", "left")),
-                duration_ms=int(p.get("duration_ms", 20)),
+                button=str(p.get("button") or "left"),
+                duration_ms=int(p.get("duration_ms") or 20),
                 dry_run=dry_run,
                 abort_flag=abort_flag,
             )
@@ -170,7 +174,7 @@ class ActionExecutor:
                 x,
                 y,
                 spec,
-                duration_ms=int(p.get("duration_ms", 20)),
+                duration_ms=int(p.get("duration_ms") or 20),
                 steps=5,
                 dry_run=dry_run,
                 abort_flag=abort_flag,
@@ -186,17 +190,17 @@ class ActionExecutor:
                 float(p["to_x"]),
                 float(p["to_y"]),
                 spec,
-                button=str(p.get("button", "left")),
-                duration_ms=int(p.get("duration_ms", 110)),
-                steps=5,
+                button=str(p.get("button") or "left"),
+                duration_ms=int(p.get("duration_ms") or 140),
+                steps=10,
                 dwell_ms=30,
                 dry_run=dry_run,
                 abort_flag=abort_flag,
             )
 
         if op == "scroll":
-            dx = int(p.get("dx", 0))
-            dy = int(p.get("dy", 0))
+            dx = int(p.get("dx") or 0)
+            dy = int(p.get("dy") or 0)
             nx = float(p["x"]) if "x" in p and p["x"] is not None else None
             ny = float(p["y"]) if "y" in p and p["y"] is not None else None
             return win32_input.scroll(
@@ -210,10 +214,10 @@ class ActionExecutor:
             )
 
         if op == "type_text":
-            text = str(p.get("text", ""))
+            text = str(p.get("text") or "")
             typing_mod.type_text(
                 text,
-                method=str(p.get("method", "auto")),
+                method=str(p.get("method") or "auto"),
                 clear_first=bool(p.get("clear_first", False)),
                 press_enter=bool(p.get("press_enter", False)),
                 dry_run=dry_run,
@@ -238,19 +242,19 @@ class ActionExecutor:
             return None
 
         if op == "key_press":
-            key = str(p.get("key", "")).strip()
+            key = str(p.get("key") or "").strip()
             if not key:
                 raise ValueError("Action 'key_press' requires a non-empty 'key' parameter.")
             win32_input.key_press(
                 key,
-                repeat=int(p.get("repeat", 1)),
+                repeat=int(p.get("repeat") or 1),
                 dry_run=dry_run,
                 abort_flag=abort_flag,
             )
             return None
 
         if op == "focus_window":
-            title = str(p.get("title", "")).strip()
+            title = str(p.get("title") or "").strip()
             if not title:
                 raise ValueError("Action 'focus_window' requires a non-empty 'title' parameter.")
             _check_abort(abort_flag)
@@ -261,7 +265,8 @@ class ActionExecutor:
             return None
 
         if op == "wait":
-            ms = max(0, min(30_000, int(p.get("ms", p.get("duration_ms", 250)))))
+            raw_ms = p.get("ms") if p.get("ms") is not None else p.get("duration_ms")
+            ms = max(0, min(30_000, int(raw_ms if raw_ms is not None else 250)))
             _sleep_interruptible(ms / 1000.0, abort_flag, dry_run=dry_run)
             return None
 

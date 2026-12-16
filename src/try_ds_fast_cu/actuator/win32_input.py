@@ -42,6 +42,55 @@ KEYEVENTF_SCANCODE = 0x0008
 WHEEL_DELTA = 120
 MAPVK_VK_TO_VSC = 0
 HOTKEY_STAGE_DELAY_S = 0.015  # 15ms hold so Win11 WinUI3/XAML GetAsyncKeyState sees modifiers down
+PRE_CLICK_SETTLE_S = 0.012  # 12ms hover settle after cursor snap before mouse down
+CLICK_HOLD_DELAY_S = 0.022  # 22ms (>1 frame @ 60Hz) button hold so Chromium/Electron/QQ never drops clicks
+RIGHT_CLICK_MENU_SETTLE_S = 0.100  # 100ms post-right-click settle so context menus finish opening
+
+_ACTIVE_INPUT_LOCK = threading.Lock()
+_ACTIVE_MOUSE_BUTTONS: set[str] = set()
+_ACTIVE_VKS: set[int] = set()
+
+
+def _track_mouse_button(button: str, pressed: bool) -> None:
+    key = button.strip().lower()
+    with _ACTIVE_INPUT_LOCK:
+        if pressed:
+            _ACTIVE_MOUSE_BUTTONS.add(key)
+        else:
+            _ACTIVE_MOUSE_BUTTONS.discard(key)
+
+
+def _track_vk(vk: int, pressed: bool) -> None:
+    code = int(vk)
+    with _ACTIVE_INPUT_LOCK:
+        if pressed:
+            _ACTIVE_VKS.add(code)
+        else:
+            _ACTIVE_VKS.discard(code)
+
+
+def release_active_inputs(*, dry_run: bool = False) -> int:
+    """Release any mouse buttons or keyboard keys currently held by our actuator.
+
+    Safe and idempotent: never touches physical keys/buttons pressed by the human user;
+    prevents stuck `MOUSEEVENTF_LEFTDOWN` or modifier keys from turning subsequent mouse
+    moves into unintended full-screen drag selections.
+    """
+    with _ACTIVE_INPUT_LOCK:
+        buttons = list(_ACTIVE_MOUSE_BUTTONS)
+        vks = list(_ACTIVE_VKS)
+        _ACTIVE_MOUSE_BUTTONS.clear()
+        _ACTIVE_VKS.clear()
+
+    cleanup: list[INPUT] = []
+    for btn in buttons:
+        if btn in _BUTTON_FLAGS:
+            cleanup.extend(build_mouse_button_inputs(btn, down=False, up=True))
+    for vk in reversed(vks):
+        cleanup.append(build_key_input(vk, key_up=True))
+    if not cleanup:
+        return 0
+    return _send_inputs(cleanup, dry_run=dry_run)
 
 ULONG_PTR = ctypes.c_uint64 if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_uint32
 
@@ -512,6 +561,16 @@ def _to_wheel_delta(amount: int) -> int:
     return val
 
 
+def _resolve_mapper(spec: MonitorSpec | DisplayGeometry, *, dry_run: bool) -> CoordinateMapper:
+    """Resolve `CoordinateMapper`, preferring live hardware geometry when dimensions match."""
+    geom = spec if isinstance(spec, DisplayGeometry) else None
+    if geom is None and sys.platform == "win32" and not dry_run:
+        live_geom = probe_display_geometry()
+        if live_geom.width == spec.width and live_geom.height == spec.height:
+            geom = live_geom
+    return CoordinateMapper(geom) if geom is not None else CoordinateMapper.from_monitor_spec(spec)
+
+
 def move_smooth(
     nx: int | float,
     ny: int | float,
@@ -524,20 +583,16 @@ def move_smooth(
 ) -> tuple[int, int]:
     """Glide cursor over `steps` (default 5) cubic-eased steps, checking `abort_flag` on every step."""
     _check_abort(abort_flag)
+    # Guard against any stray button left pressed by an aborted/interrupted actuator call
+    if _ACTIVE_MOUSE_BUTTONS:
+        release_active_inputs(dry_run=dry_run)
     target_px, target_py = norm_to_phys(nx, ny, spec)
     cur = get_cursor_phys()
     start_px, start_py = cur if cur is not None else (target_px, target_py)
 
     pts = compute_glide_points(start_px, start_py, target_px, target_py, steps=max(1, steps))
     step_delay_s = max(0.0, float(duration_ms)) / 1000.0 / len(pts)
-
-    # Prefer live hardware geometry when single-monitor spec matches primary monitor
-    geom = spec if isinstance(spec, DisplayGeometry) else None
-    if geom is None and sys.platform == "win32" and not dry_run:
-        live_geom = probe_display_geometry()
-        if live_geom.width == spec.width and live_geom.height == spec.height:
-            geom = live_geom
-    mapper = CoordinateMapper(geom) if geom is not None else CoordinateMapper.from_monitor_spec(spec)
+    mapper = _resolve_mapper(spec, dry_run=dry_run)
 
     for idx, (px, py) in enumerate(pts):
         _check_abort(abort_flag)
@@ -561,6 +616,7 @@ def click(
     abort_flag: threading.Event | None = None,
 ) -> tuple[int, int]:
     """Smoothly glide (~20ms) and perform a mouse click with guaranteed button release."""
+    btn = (button or "left").strip().lower()
     px, py = move_smooth(
         nx,
         ny,
@@ -570,15 +626,22 @@ def click(
         dry_run=dry_run,
         abort_flag=abort_flag,
     )
+    _sleep_interruptible(PRE_CLICK_SETTLE_S, abort_flag, dry_run=dry_run)
     _check_abort(abort_flag)
-    down_inp = build_mouse_button_inputs(button, down=True, up=False)
-    up_inp = build_mouse_button_inputs(button, down=False, up=True)
+    down_inp = build_mouse_button_inputs(btn, down=True, up=False)
+    up_inp = build_mouse_button_inputs(btn, down=False, up=True)
+    if not dry_run:
+        _track_mouse_button(btn, True)
     _send_inputs(down_inp, dry_run=dry_run)
     try:
-        _sleep_interruptible(0.008, abort_flag, dry_run=dry_run)
+        _sleep_interruptible(CLICK_HOLD_DELAY_S, abort_flag, dry_run=dry_run)
     finally:
         # Always release pressed button so an abort never leaves a button stuck down
         _send_inputs(up_inp, dry_run=dry_run)
+        if not dry_run:
+            _track_mouse_button(btn, False)
+    if btn == "right":
+        _sleep_interruptible(RIGHT_CLICK_MENU_SETTLE_S, abort_flag, dry_run=dry_run)
     return px, py
 
 
@@ -593,6 +656,7 @@ def double_click(
     abort_flag: threading.Event | None = None,
 ) -> tuple[int, int]:
     """Smoothly glide and perform a human-paced double click."""
+    btn = (button or "left").strip().lower()
     px, py = move_smooth(
         nx,
         ny,
@@ -602,17 +666,22 @@ def double_click(
         dry_run=dry_run,
         abort_flag=abort_flag,
     )
-    down_inp = build_mouse_button_inputs(button, down=True, up=False)
-    up_inp = build_mouse_button_inputs(button, down=False, up=True)
+    _sleep_interruptible(PRE_CLICK_SETTLE_S, abort_flag, dry_run=dry_run)
+    down_inp = build_mouse_button_inputs(btn, down=True, up=False)
+    up_inp = build_mouse_button_inputs(btn, down=False, up=True)
     for click_idx in range(2):
         _check_abort(abort_flag)
+        if not dry_run:
+            _track_mouse_button(btn, True)
         _send_inputs(down_inp, dry_run=dry_run)
         try:
-            _sleep_interruptible(0.008, abort_flag, dry_run=dry_run)
+            _sleep_interruptible(CLICK_HOLD_DELAY_S, abort_flag, dry_run=dry_run)
         finally:
             _send_inputs(up_inp, dry_run=dry_run)
+            if not dry_run:
+                _track_mouse_button(btn, False)
         if click_idx == 0:
-            _sleep_interruptible(0.035, abort_flag, dry_run=dry_run)
+            _sleep_interruptible(0.045, abort_flag, dry_run=dry_run)
     return px, py
 
 
@@ -624,13 +693,14 @@ def drag(
     spec: MonitorSpec,
     *,
     button: str = "left",
-    duration_ms: int = 110,
-    steps: int = 5,
+    duration_ms: int = 140,
+    steps: int = 10,
     dwell_ms: int = 30,
     dry_run: bool = False,
     abort_flag: threading.Event | None = None,
 ) -> tuple[int, int]:
-    """Glide to start, hold button with 30ms dwell, cubic-eased drag (~110ms), then release."""
+    """Glide to start, hold button with 30ms dwell, cubic-eased drag (virtual-desk aware), then release."""
+    btn = (button or "left").strip().lower()
     start_px, start_py = move_smooth(
         nx,
         ny,
@@ -641,27 +711,34 @@ def drag(
         abort_flag=abort_flag,
     )
     end_px, end_py = norm_to_phys(to_nx, to_ny, spec)
+    _sleep_interruptible(PRE_CLICK_SETTLE_S, abort_flag, dry_run=dry_run)
     _check_abort(abort_flag)
 
-    down_inp = build_mouse_button_inputs(button, down=True, up=False)
-    up_inp = build_mouse_button_inputs(button, down=False, up=True)
+    down_inp = build_mouse_button_inputs(btn, down=True, up=False)
+    up_inp = build_mouse_button_inputs(btn, down=False, up=True)
     drag_pts = compute_glide_points(start_px, start_py, end_px, end_py, steps=max(5, steps))
     step_delay_s = max(0.0, float(duration_ms)) / 1000.0 / len(drag_pts)
     dwell_s = max(0.0, float(dwell_ms)) / 1000.0
+    mapper = _resolve_mapper(spec, dry_run=dry_run)
 
+    if not dry_run:
+        _track_mouse_button(btn, True)
     _send_inputs(down_inp, dry_run=dry_run)
     try:
         _sleep_interruptible(dwell_s, abort_flag, dry_run=dry_run)
         for idx, (px, py) in enumerate(drag_pts):
             _check_abort(abort_flag)
-            ax, ay = phys_to_abs(px, py, spec)
-            _send_inputs([build_mouse_abs_input(ax, ay)], dry_run=dry_run)
+            ax, ay, extra_flags = mapper.phys_to_sendinput_abs(px, py)
+            _send_inputs([build_mouse_abs_input(ax, ay, extra_flags=extra_flags)], dry_run=dry_run)
             if idx < len(drag_pts) - 1:
                 _sleep_interruptible(step_delay_s, abort_flag, dry_run=dry_run)
+        verify_and_snap_cursor(end_px, end_py, dry_run=dry_run)
         _sleep_interruptible(dwell_s, abort_flag, dry_run=dry_run)
     finally:
         # Always release mouse button even if aborted mid-drag
         _send_inputs(up_inp, dry_run=dry_run)
+        if not dry_run:
+            _track_mouse_button(btn, False)
 
     return end_px, end_py
 
@@ -714,11 +791,14 @@ def hotkey(
 
     n = len(keys)
     if n == 1:
+        vk0 = int(inputs[0].ki.wVk)
+        _track_vk(vk0, True)
         _send_inputs([inputs[0]], dry_run=False)
         try:
             _sleep_interruptible(HOTKEY_STAGE_DELAY_S, abort_flag, dry_run=False)
         finally:
             _send_inputs([inputs[1]], dry_run=False)
+            _track_vk(vk0, False)
         return inputs
 
     mod_downs = inputs[: n - 1]
@@ -726,29 +806,37 @@ def hotkey(
     main_up = inputs[n]
     mod_ups = inputs[n + 1 :]  # already in reverse order of mod_downs
 
-    pressed_mod_ups: list[INPUT] = []
+    pressed_mod_ups: list[tuple[int, INPUT]] = []
+    main_vk = int(main_down.ki.wVk)
     main_pressed = False
     try:
         for mod_down, mod_up in zip(mod_downs, reversed(mod_ups), strict=True):
             _check_abort(abort_flag)
+            mod_vk = int(mod_down.ki.wVk)
+            _track_vk(mod_vk, True)
             _send_inputs([mod_down], dry_run=False)
-            pressed_mod_ups.append(mod_up)
+            pressed_mod_ups.append((mod_vk, mod_up))
 
         _sleep_interruptible(HOTKEY_STAGE_DELAY_S, abort_flag, dry_run=False)
 
+        _track_vk(main_vk, True)
         _send_inputs([main_down], dry_run=False)
         main_pressed = True
         _sleep_interruptible(HOTKEY_STAGE_DELAY_S, abort_flag, dry_run=False)
 
         _send_inputs([main_up], dry_run=False)
+        _track_vk(main_vk, False)
         main_pressed = False
         _sleep_interruptible(HOTKEY_STAGE_DELAY_S, abort_flag, dry_run=False)
     finally:
         cleanup: list[INPUT] = []
         if main_pressed:
             cleanup.append(main_up)
+            _track_vk(main_vk, False)
         if pressed_mod_ups:
-            cleanup.extend(reversed(pressed_mod_ups))
+            for mod_vk, mod_up in reversed(pressed_mod_ups):
+                cleanup.append(mod_up)
+                _track_vk(mod_vk, False)
         if cleanup:
             _send_inputs(cleanup, dry_run=False)
 

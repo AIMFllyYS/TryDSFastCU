@@ -10,9 +10,36 @@ from __future__ import annotations
 import ctypes
 import ctypes.wintypes as wt
 import os
+import re
 import sys
 
 from ..core.models import MonitorSpec
+
+# Invisible Unicode formatting characters injected by Windows/Chromium apps (e.g. "Microsoft\u200b Edge")
+_INVISIBLE_TITLE_CHARS_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff]+")
+_MULTI_SPACE_RE = re.compile(r"\s+")
+
+_WINDOW_TITLE_ALIASES: dict[str, tuple[str, ...]] = {
+    "edge": ("microsoft edge", "edge"),
+    "microsoft edge": ("microsoft edge", "edge"),
+    "浏览器": ("microsoft edge", "google chrome", "firefox", "chrome", "edge"),
+    "chrome": ("google chrome", "chrome"),
+    "微信": ("微信", "wechat", "weixin"),
+    "wechat": ("微信", "wechat", "weixin"),
+    "qq": ("qq",),
+    "记事本": ("记事本", "notepad"),
+    "notepad": ("记事本", "notepad"),
+    "资源管理器": ("文件资源管理器", "file explorer", "explorer"),
+    "终端": ("windows powershell", "powershell", "命令提示符", "terminal", "cmd"),
+}
+
+
+def clean_window_title(title: str) -> str:
+    """Strip invisible zero-width Unicode characters (like Edge's U+200B) & normalize whitespace."""
+    if not title:
+        return ""
+    cleaned = _INVISIBLE_TITLE_CHARS_RE.sub("", title)
+    return _MULTI_SPACE_RE.sub(" ", cleaned).strip()
 
 # --- Win32 Constants ---
 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
@@ -269,20 +296,45 @@ def restore_foreground_hwnd(hwnd: int) -> bool:
             _user32.AttachThreadInput(cur_tid, fg_tid, False)
 
 
+def match_window_title(needle: str, candidate_title: str) -> int:
+    """Score how well `candidate_title` matches `needle` (`0` = no match, higher = better).
+
+    Strips invisible zero-width characters (`Microsoft\\u200b Edge` -> `Microsoft Edge`),
+    supports exact substring, all-token matching, and common bilingual app aliases.
+    """
+    n_clean = clean_window_title(needle).lower()
+    t_clean = clean_window_title(candidate_title).lower()
+    if not n_clean or not t_clean:
+        return 0
+    if n_clean == t_clean:
+        return 100
+    if n_clean in t_clean:
+        return 80
+    # Token-based fallback (e.g. "Edge DeepSeek" matches "DeepSeek ... Microsoft Edge")
+    tokens = [tok for tok in re.split(r"[\s\-_/]+", n_clean) if len(tok) >= 2]
+    if len(tokens) >= 2 and all(tok in t_clean for tok in tokens):
+        return 60
+    # Common bilingual alias fallback (e.g. "浏览器" -> "Microsoft Edge", "微信" -> "WeChat")
+    for alias in _WINDOW_TITLE_ALIASES.get(n_clean, ()):
+        if alias in t_clean:
+            return 40
+    return 0
+
+
 def find_window_by_title(title_substr: str, *, exclude_self_pid: bool = True) -> int:
-    """Find the first visible top-level HWND whose title contains `title_substr` (case-insensitive)."""
+    """Find the best-matching visible top-level HWND for `title_substr` (Unicode/alias aware)."""
     if sys.platform != "win32":
         return 0
-    needle = title_substr.strip().lower()
-    if not needle:
+    if not clean_window_title(title_substr):
         return 0
 
     self_pid = os.getpid() if exclude_self_pid else -1
-    matched_hwnd = 0
+    best_hwnd = 0
+    best_score = 0
 
     @WNDENUMPROC
     def _enum_cb(hwnd: int, _lparam: int) -> bool:
-        nonlocal matched_hwnd
+        nonlocal best_hwnd, best_score
         if not hwnd or not _user32.IsWindowVisible(wt.HWND(hwnd)):
             return True
         if exclude_self_pid:
@@ -291,13 +343,16 @@ def find_window_by_title(title_substr: str, *, exclude_self_pid: bool = True) ->
             if int(pid.value) == self_pid:
                 return True
         title = get_window_title(int(hwnd))
-        if title and needle in title.lower():
-            matched_hwnd = int(hwnd)
-            return False  # Stop enumeration
+        score = match_window_title(title_substr, title)
+        if score > best_score:
+            best_score = score
+            best_hwnd = int(hwnd)
+            if best_score >= 100:
+                return False
         return True
 
     _user32.EnumWindows(_enum_cb, 0)
-    return matched_hwnd
+    return best_hwnd
 
 
 def list_visible_windows(limit: int = 8) -> tuple[str, list[str]]:
@@ -306,7 +361,7 @@ def list_visible_windows(limit: int = 8) -> tuple[str, list[str]]:
         return "", []
     self_pid = os.getpid()
     fg_hwnd = get_foreground_hwnd()
-    fg_title = get_window_title(fg_hwnd).strip() if fg_hwnd else ""
+    fg_title = clean_window_title(get_window_title(fg_hwnd)) if fg_hwnd else ""
     skip_titles = {"Program Manager", "Windows Input Experience", "Default IME", "MSCTFIME UI"}
     titles: list[str] = []
     seen: set[str] = set()
@@ -321,7 +376,7 @@ def list_visible_windows(limit: int = 8) -> tuple[str, list[str]]:
         _user32.GetWindowThreadProcessId(wt.HWND(hwnd), ctypes.byref(pid))
         if int(pid.value) == self_pid:
             return True
-        title = get_window_title(int(hwnd)).strip()
+        title = clean_window_title(get_window_title(int(hwnd)))
         if not title or title in skip_titles or title in seen:
             return True
         seen.add(title)

@@ -111,6 +111,63 @@ _CANCEL_PHRASES = (
 )
 _RECENT_CLICK_TTL_S = 15.0
 _MAX_CLAMPED_WAIT_MS = 200
+_INTER_ACTION_SETTLE_S = 0.050
+_STUCK_LOOP_REPEAT_THRESHOLD = 3
+_CONSECUTIVE_EMPTY_TURN_LIMIT = 2
+
+
+def _compact_str(text: str, max_len: int = 48) -> str:
+    cleaned = " ".join(str(text or "").strip().splitlines()).strip()
+    if len(cleaned) > max_len:
+        return cleaned[: max_len - 1] + "…"
+    return cleaned
+
+
+def _is_ctrl_a_hotkey(action: ActionSpec) -> bool:
+    if action.op != "hotkey":
+        return False
+    raw_keys = action.params.get("keys")
+    if not isinstance(raw_keys, list) or len(raw_keys) != 2:
+        return False
+    norm = {str(k).strip().lower() for k in raw_keys}
+    return norm in ({"ctrl", "a"}, {"control", "a"})
+
+
+def _action_step_signature(actions: list[ActionSpec]) -> str:
+    """Build a coarse signature of real actions in a step to catch tight stuck loops."""
+    parts: list[str] = []
+    for act in actions:
+        if act.is_annotation or act.is_control or act.op == "wait":
+            continue
+        p = act.params
+        if act.op in ("click", "double_click"):
+            bx = int(p.get("x", 0)) // 15
+            by = int(p.get("y", 0)) // 15
+            btn = str(p.get("button") or "left").strip().lower()
+            parts.append(f"{act.op}:{bx},{by},{btn}")
+        elif act.op == "drag":
+            bx = int(p.get("x", 0)) // 20
+            by = int(p.get("y", 0)) // 20
+            tx = int(p.get("to_x", 0)) // 20
+            ty = int(p.get("to_y", 0)) // 20
+            parts.append(f"drag:{bx},{by}->{tx},{ty}")
+        elif act.op == "type_text":
+            txt = _compact_str(str(p.get("text", "")), 24)
+            parts.append(f"type:{txt}:cf={int(bool(p.get('clear_first', False)))}")
+        elif act.op == "hotkey":
+            keys = "+".join(sorted(str(k).strip().lower() for k in (p.get("keys") or [])))
+            parts.append(f"hotkey:{keys}")
+        elif act.op == "key_press":
+            parts.append(f"key:{str(p.get('key', '')).strip().lower()}")
+        elif act.op == "focus_window":
+            parts.append(f"focus:{_compact_str(str(p.get('title', '')).lower(), 24)}")
+        elif act.op == "scroll":
+            dy = int(p.get("dy", 0))
+            direction = 1 if dy > 0 else (-1 if dy < 0 else 0)
+            parts.append(f"scroll:{int(p.get('x', 0)) // 40},{int(p.get('y', 0)) // 40},{direction}")
+        else:
+            parts.append(act.op)
+    return "|".join(parts)
 
 
 def _format_exc(exc: Exception) -> str:
@@ -173,7 +230,7 @@ class OrchestratorEngine:
         tts: TtsServiceProtocol | None = None,
         thinking_distiller: ThinkingDistillerProtocol | None = None,
         window_list_provider: Callable[[], tuple[str, list[str]]] | None = None,
-        max_steps_per_epoch: int = 12,
+        max_steps_per_epoch: int | None = None,
     ) -> None:
         self._config = config
         self._bus = event_bus
@@ -191,7 +248,12 @@ class OrchestratorEngine:
             thinking_distiller if thinking_distiller is not None else ThinkingDistiller()
         )
         self._window_list_provider = window_list_provider
-        self._max_steps_per_epoch = max(1, max_steps_per_epoch)
+        resolved_max_steps = (
+            config.model.max_steps_per_epoch
+            if max_steps_per_epoch is None
+            else max_steps_per_epoch
+        )
+        self._max_steps_per_epoch = max(0, int(resolved_max_steps))
 
         self._state: EngineState = EngineState.IDLE
         self._input_mode: InputMode = config.ui.default_input_mode
@@ -229,6 +291,15 @@ class OrchestratorEngine:
         self._last_step_no_screen_change: bool = False
         self._last_step_had_failure: bool = False
 
+        # Goal ledger & anti-hallucination / loop-guard state (mutated on asyncio loop)
+        self._goal_history: deque[dict[str, str]] = deque(maxlen=3)
+        self._active_goal_milestones: list[str] = []
+        self._recent_step_trace: deque[str] = deque(maxlen=5)
+        self._recent_action_sigs: deque[str] = deque(maxlen=6)
+        self._last_applied_verifier_step: dict[int, int] = {}
+        self._consecutive_empty_turns: int = 0
+        self._stuck_loop_triggered: bool = False
+
     # ------------------------------------------------------------------
     # Properties (OrchestratorProtocol)
     # ------------------------------------------------------------------
@@ -253,9 +324,25 @@ class OrchestratorEngine:
     def trace_store(self) -> TraceStoreProtocol:
         return self._trace
 
+    @property
+    def max_steps_per_epoch(self) -> int:
+        """Maximum steps allowed per epoch (`0` means unlimited)."""
+        return self._max_steps_per_epoch
+
+    def _within_step_limit(self, step_id: int) -> bool:
+        return self._max_steps_per_epoch <= 0 or step_id <= self._max_steps_per_epoch
+
     def update_config(self, config: AppConfig) -> None:
         """Apply live runtime configuration updates cleanly."""
         self._config = config
+        self._max_steps_per_epoch = max(0, int(config.model.max_steps_per_epoch))
+        for ctx in (self._fast_ctx, self._verifier_ctx):
+            setter = getattr(ctx, "set_max_turns", None)
+            if callable(setter):
+                try:
+                    setter(config.model.max_context_turns)
+                except Exception:
+                    logger.debug("ContextManager.set_max_turns failed", exc_info=True)
         if self._tts is not None:
             try:
                 self._tts.update_config(config.tts)
@@ -565,10 +652,111 @@ class OrchestratorEngine:
             self._verifier_demanded_confirm = False
             self._distiller.clear()
 
+    def _release_stuck_inputs(self) -> None:
+        """Release any Win32 mouse button or modifier key held by the actuator (idempotent)."""
+        releaser = getattr(self._executor, "release_active_inputs", None)
+        if callable(releaser):
+            try:
+                releaser()
+            except Exception:
+                logger.debug("ActionExecutor.release_active_inputs failed", exc_info=True)
+
+    def _sync_context_goal_summary(
+        self,
+        *,
+        active_epoch_id: int | None = None,
+        active_goal: str = "",
+    ) -> None:
+        """Keep both ContextManagers' rollover goal summary up to date."""
+        parts: list[str] = []
+        if active_epoch_id is not None and active_goal:
+            g = _compact_str(active_goal, 56)
+            if self._active_goal_milestones:
+                ms = "；".join(self._active_goal_milestones[-2:])
+                parts.append(f'E{active_epoch_id}活跃目标="{g}" (已确认: {ms})')
+            else:
+                parts.append(f'E{active_epoch_id}活跃目标="{g}"')
+        if self._goal_history:
+            last = self._goal_history[-1]
+            if str(active_epoch_id or "") != last.get("epoch"):
+                parts.append(
+                    f'前序E{last["epoch"]}="{last["goal"]}" [{last["status"]}]'
+                )
+        summary = " | ".join(parts)
+        for ctx in (self._fast_ctx, self._verifier_ctx):
+            setter = getattr(ctx, "set_goal_summary", None)
+            if callable(setter):
+                try:
+                    setter(summary)
+                except Exception:
+                    logger.debug("ContextManager.set_goal_summary failed", exc_info=True)
+
+    def _record_goal_outcome(self, epoch_id: int, status: str, outcome: str = "") -> None:
+        """Record/update an epoch's final goal outcome in the rolling goal ledger."""
+        goal = self._epoch_intents.get(epoch_id)
+        if not goal:
+            return
+        entry = {
+            "epoch": str(epoch_id),
+            "goal": _compact_str(goal, 48),
+            "status": _compact_str(status, 18),
+            "outcome": _compact_str(outcome, 44),
+        }
+        updated = False
+        for idx, existing in enumerate(self._goal_history):
+            if existing.get("epoch") == entry["epoch"]:
+                self._goal_history[idx] = entry
+                updated = True
+                break
+        if not updated:
+            self._goal_history.append(entry)
+        self._sync_context_goal_summary()
+
+    def _format_goal_context(
+        self,
+        *,
+        epoch_id: int,
+        step_id: int,
+        intent_text: str,
+    ) -> str:
+        """Build explicit goal-check & prior-goal verification annotations for Fast-Track & Verifier."""
+        lines: list[str] = []
+        if step_id == 1:
+            prev_entry = next(
+                (item for item in reversed(self._goal_history) if item.get("epoch") != str(epoch_id)),
+                None,
+            )
+            if prev_entry is not None:
+                outcome_suffix = f" ({prev_entry['outcome']})" if prev_entry.get("outcome") else ""
+                lines.append(
+                    f'[PREV_GOAL: E{prev_entry["epoch"]} "{prev_entry["goal"]}" -> '
+                    f'{prev_entry["status"]}{outcome_suffix}; 勿重复执行已完成旧目标]'
+                )
+            lines.append(
+                f'[GOAL_CHECK: E{epoch_id} 新指令="{_compact_str(intent_text, 64)}" | '
+                "先核对是否仅为问候/状态询问/确认（是则仅用say回复、actions=[]、done=true，严禁点击前台软件）；"
+                "若缺少明确操作对象则调用ask_user，严禁编造网址或搜索词]"
+            )
+        else:
+            limit_txt = "∞" if self._max_steps_per_epoch <= 0 else str(self._max_steps_per_epoch)
+            parts = [f'E{epoch_id} Step {step_id}/{limit_txt}', f'目标="{_compact_str(intent_text, 56)}"']
+            if self._active_goal_milestones:
+                parts.append("已验证进度: " + " → ".join(self._active_goal_milestones[-3:]))
+            if self._recent_step_trace:
+                parts.append("近期步骤: " + " | ".join(self._recent_step_trace))
+            lines.append("[GOAL_CHECK: " + " | ".join(parts) + "]")
+        return "\n" + "\n".join(lines) if lines else ""
+
     def _begin_new_epoch(self, *, reason: str) -> tuple[int, asyncio.Event]:
         self._ensure_loop()
         self.stop_tts()
+        prev_epoch = self._current_epoch
+        if prev_epoch > 0 and prev_epoch in self._epoch_intents:
+            already_recorded = any(item.get("epoch") == str(prev_epoch) for item in self._goal_history)
+            if not already_recorded:
+                self._record_goal_outcome(prev_epoch, "已切换新指令", reason)
         self._cancel_current_work_on_loop(clear_notes=True)
+        self._release_stuck_inputs()
         self._paused = False
         self._paused_resume_info = None
         self._abort_flag.clear()
@@ -579,6 +767,14 @@ class OrchestratorEngine:
         self._step_correction_interrupt = asyncio.Event()
         self._filmstrip_frames = []
         self._epoch_step_counter[epoch_id] = 0
+        self._active_goal_milestones.clear()
+        self._recent_step_trace.clear()
+        self._recent_action_sigs.clear()
+        self._consecutive_empty_turns = 0
+        self._stuck_loop_triggered = False
+        self._last_batch_had_risk = False
+        self._last_step_no_screen_change = False
+        self._last_step_had_failure = False
         self._record_and_emit(
             TraceEvent.create(
                 epoch_id=epoch_id,
@@ -647,6 +843,7 @@ class OrchestratorEngine:
         self._streaming_active = False
         self.stop_tts()
         self._cancel_current_work_on_loop(clear_notes=True)
+        self._release_stuck_inputs()
         if self._audio is not None:
             try:
                 self._audio.stop()
@@ -1055,8 +1252,14 @@ class OrchestratorEngine:
         next_primary_img: EncodedImage | None = None
         last_exec_summary = "correction_recovery" if is_correction_recovery else ""
 
+        self._sync_context_goal_summary(active_epoch_id=epoch_id, active_goal=intent_text)
+
         try:
-            for step_id in range(start_step, self._max_steps_per_epoch + 1):
+            step_id = start_step - 1
+            while True:
+                step_id += 1
+                if not self._within_step_limit(step_id):
+                    break
                 if epoch_id != self._current_epoch or cancel_event.is_set() or self._paused:
                     return
                 self._epoch_step_counter[epoch_id] = step_id
@@ -1150,14 +1353,22 @@ class OrchestratorEngine:
                     )
                 )
 
-                # 2. Build append-only Fast-Track user turn (+ Windows context, Supervisor notes & [SPOKEN_TO_USER])
+                # 2. Build append-only Fast-Track user turn (+ Goal Ledger, Windows context, Supervisor notes & [SPOKEN_TO_USER])
                 supervisor_note = self._drain_supervisor_notes()
                 spoken_context = self._drain_spoken_context()
                 win_ctx = await asyncio.to_thread(self._format_windows_context)
+                goal_ctx = self._format_goal_context(
+                    epoch_id=epoch_id,
+                    step_id=step_id,
+                    intent_text=intent_text,
+                )
                 if step_id == 1:
-                    user_text = f"用户指令: {intent_text}{win_ctx}"
+                    user_text = f"用户指令: {intent_text}{goal_ctx}{win_ctx}"
                 else:
-                    user_text = f"[Step {step_id} | 原指令: {intent_text} | 上步执行: {last_exec_summary}]{win_ctx}"
+                    user_text = (
+                        f"[Step {step_id} | 原指令: {intent_text} | 上步执行: {last_exec_summary}]"
+                        f"{goal_ctx}{win_ctx}"
+                    )
 
                 self._append_user_turn_compat(
                     self._fast_ctx,
@@ -1179,18 +1390,23 @@ class OrchestratorEngine:
                 )
 
                 # 3. Selective Parallel Background Verifier on separate `verifier_ctx`:
-                # Always on step 1 of a new epoch, plus on no-screen-change / action failure / risk!
+                # Runs on step 1, every `verifier_every_k_steps`, plus on no-screen-change / failure / risk / stuck loop!
+                verify_every_k = max(1, int(getattr(self._config.model, "verifier_every_k_steps", 3)))
+                periodic_verify = step_id > 1 and (step_id % verify_every_k == 0)
                 should_verify = (
                     step_id == 1
+                    or periodic_verify
                     or self._last_step_no_screen_change
                     or self._last_step_had_failure
                     or self._last_batch_had_risk
+                    or self._stuck_loop_triggered
                 )
+                self._stuck_loop_triggered = False
                 if should_verify:
                     verifier_prompt_text = (
                         f"用户原始指令: {intent_text}\n"
                         f"当前轮次: epoch={epoch_id}, step={step_id}\n"
-                        f"上步执行摘要: {last_exec_summary or '首次执行'}{win_ctx}"
+                        f"上步执行摘要: {last_exec_summary or '首次执行'}{goal_ctx}{win_ctx}"
                     )
                     self._append_user_turn_compat(
                         self._verifier_ctx,
@@ -1281,6 +1497,7 @@ class OrchestratorEngine:
                 )
 
                 if rejected_by_safety:
+                    self._record_goal_outcome(epoch_id, "高危已取消", "用户取消高危操作")
                     self._set_state(EngineState.IDLE, "高危操作已取消")
                     return
 
@@ -1288,7 +1505,7 @@ class OrchestratorEngine:
                     self._paused_resume_info = (epoch_id, intent_text, step_id + 1)
                     return
 
-                # Summarize executed actions for next step's append-only prompt
+                # Summarize executed actions for next step's append-only prompt & goal trace
                 if executed_results:
                     last_exec_summary = ", ".join(
                         f"{r.action.op}({'OK' if r.ok else r.error or 'ERR'})"
@@ -1296,6 +1513,43 @@ class OrchestratorEngine:
                     )
                 else:
                     last_exec_summary = "no_actions"
+                self._recent_step_trace.append(f"S{step_id}:{_compact_str(last_exec_summary, 36)}")
+
+                # Stuck-loop detector: catch repeated identical clicks/Ctrl+A cycles across 3 steps
+                step_sig = _action_step_signature(fast_resp.actions)
+                if step_sig:
+                    self._recent_action_sigs.append(step_sig)
+                    if (
+                        len(self._recent_action_sigs) >= _STUCK_LOOP_REPEAT_THRESHOLD
+                        and len(set(list(self._recent_action_sigs)[-_STUCK_LOOP_REPEAT_THRESHOLD:])) == 1
+                    ):
+                        self._stuck_loop_triggered = True
+                        stuck_note = (
+                            f"[STUCK_LOOP_DETECTED: 连续 {_STUCK_LOOP_REPEAT_THRESHOLD} 步重复相同动作"
+                            f"({step_sig}) 仍未推进目标！严禁继续重复点击同一位置或再发 Ctrl+A；"
+                            "请重新核对目标与当前屏幕，改用 focus_window / 其他控件，或调用 ask_user 向用户确认。]"
+                        )
+                        self._pending_supervisor_notes = [
+                            n for n in self._pending_supervisor_notes if not n.startswith("[STUCK_LOOP_DETECTED:")
+                        ]
+                        self._pending_supervisor_notes.append(stuck_note)
+                        self._record_and_emit(
+                            TraceEvent.create(
+                                epoch_id=epoch_id,
+                                step_id=step_id,
+                                kind="supervisor_sync",
+                                summary=f"检测到连续重复操作循环: {step_sig[:48]}",
+                                payload={"stuck_loop": True, "signature": step_sig},
+                            )
+                        )
+                else:
+                    self._recent_action_sigs.clear()
+
+                # Track consecutive empty non-done turns (prevents AI spinning on verbal questions)
+                if not fast_resp.actions and not explicit_done and not asked_user and not fast_resp.done:
+                    self._consecutive_empty_turns += 1
+                else:
+                    self._consecutive_empty_turns = 0
 
                 # If Verifier issued `correct` mid-step, force fresh live screenshot & continue even if done=True!
                 if step_interrupt.is_set() or self._has_pending_correction():
@@ -1304,7 +1558,14 @@ class OrchestratorEngine:
                     continue
 
                 if fast_resp.done or explicit_done or asked_user:
+                    goal_status = "待用户澄清" if asked_user else "已完成"
+                    self._record_goal_outcome(epoch_id, goal_status, fast_resp.say or "任务完成")
                     self._set_state(EngineState.IDLE, fast_resp.say or "任务完成")
+                    return
+
+                if self._consecutive_empty_turns >= _CONSECUTIVE_EMPTY_TURN_LIMIT:
+                    self._record_goal_outcome(epoch_id, "已完成", fast_resp.say or "连续空动作自动结束")
+                    self._set_state(EngineState.IDLE, fast_resp.say or "暂无可执行动作，已待命")
                     return
 
                 # 5. Adaptive post-action burst capture before next Fast-Track turn
@@ -1353,9 +1614,10 @@ class OrchestratorEngine:
                 next_bundle = burst_bundle
 
             # Max steps per epoch reached cleanly
+            self._record_goal_outcome(epoch_id, "达步数上限", f"已执行 {self._max_steps_per_epoch} 步")
             self._bus.publish(
                 WarningBannerEvent(
-                    message=f"已达到单次任务最大步数 ({self._max_steps_per_epoch})，请确认后继续",
+                    message=f"已达到单次任务最大步数 ({self._max_steps_per_epoch})，可在设置中调整上限后继续",
                     severity="warning",
                 )
             )
@@ -1408,6 +1670,7 @@ class OrchestratorEngine:
 
         async def _action_consumer() -> None:
             nonlocal explicit_done, asked_user, rejected_by_safety, had_real_action, dequeued_count
+            prev_hotkey_was_ctrl_a = False
             while True:
                 act = await action_queue.get()
                 if act is None:
@@ -1421,6 +1684,20 @@ class OrchestratorEngine:
                     or self._paused
                 ):
                     continue
+
+                # Guard against redundant Ctrl+A + type_text(clear_first=True) in the same batch
+                if (
+                    act.op == "type_text"
+                    and bool(act.params.get("clear_first", False))
+                    and prev_hotkey_was_ctrl_a
+                ):
+                    act = ActionSpec(
+                        op=act.op,
+                        params={**act.params, "clear_first": False},
+                        risk=act.risk,
+                        label=act.label,
+                        index=act.index,
+                    )
 
                 # Clamp or strip redundant long `wait` actions — BURST_CAPTURING starts immediately!
                 if act.op == "wait":
@@ -1516,6 +1793,23 @@ class OrchestratorEngine:
                 ):
                     continue
 
+                # Brief inter-action settle between consecutive real actions so focus/menus settle cleanly
+                if (
+                    had_real_action
+                    and not act.is_annotation
+                    and not act.is_control
+                    and act.op != "wait"
+                    and not bool(getattr(self._executor, "dry_run", False))
+                ):
+                    await asyncio.sleep(_INTER_ACTION_SETTLE_S)
+                    if (
+                        epoch_id != self._current_epoch
+                        or cancel_event.is_set()
+                        or self._abort_flag.is_set()
+                        or self._paused
+                    ):
+                        continue
+
                 self._set_state(EngineState.EXECUTING, act.label or f"执行 {act.op}")
                 if act.is_annotation:
                     self._bus.publish(OverlayCommandEvent(action=act))
@@ -1528,6 +1822,8 @@ class OrchestratorEngine:
                 executed_results.append(res)
                 if not act.is_annotation and not act.is_control:
                     had_real_action = True
+                    if act.op != "wait":
+                        prev_hotkey_was_ctrl_a = bool(_is_ctrl_a_hotkey(act) and res.ok)
 
                 if act.op in ("click", "double_click", "drag") and "x" in act.params and "y" in act.params:
                     x_n = int(act.params["x"])
@@ -1721,6 +2017,35 @@ class OrchestratorEngine:
             )
             return
 
+        # Drop out-of-order or stale same-epoch verdicts so earlier steps never contradict newer progress
+        last_applied_step = self._last_applied_verifier_step.get(epoch_id, 0)
+        current_step = self._epoch_step_counter.get(epoch_id, step_id)
+        if step_id < last_applied_step or (
+            verdict.status in ("correct", "guide") and step_id < current_step - 2
+        ):
+            stale_reason = "step_superseded" if step_id < last_applied_step else "step_too_old"
+            self._record_and_emit(
+                TraceEvent.create(
+                    epoch_id=epoch_id,
+                    step_id=step_id,
+                    kind="supervisor_sync",
+                    summary=(
+                        f"忽略同轮过期校验结果 ({verdict.status}, "
+                        f"step={step_id}, current={current_step})"
+                    ),
+                    latency_ms=verdict.total_ms,
+                    payload={
+                        "stale_ignored": True,
+                        "reason": stale_reason,
+                        "status": verdict.status,
+                        "current_step": current_step,
+                        "last_applied_step": last_applied_step,
+                    },
+                )
+            )
+            return
+        self._last_applied_verifier_step[epoch_id] = max(last_applied_step, step_id)
+
         if verdict.raw_text:
             self._verifier_ctx.append_assistant_turn(verdict.raw_text)
 
@@ -1752,6 +2077,19 @@ class OrchestratorEngine:
 
         self._reconcile_verdict(epoch_id=epoch_id, step_id=step_id, verdict=verdict, cancel_event=cancel_event)
 
+    def _record_verified_milestone(self, epoch_id: int, milestone: str) -> None:
+        cleaned = _compact_str(milestone, 42)
+        if not cleaned:
+            return
+        if cleaned not in self._active_goal_milestones:
+            self._active_goal_milestones.append(cleaned)
+            if len(self._active_goal_milestones) > 3:
+                self._active_goal_milestones = self._active_goal_milestones[-3:]
+            self._sync_context_goal_summary(
+                active_epoch_id=epoch_id,
+                active_goal=self._epoch_intents.get(epoch_id, ""),
+            )
+
     def _reconcile_verdict(
         self,
         *,
@@ -1763,10 +2101,14 @@ class OrchestratorEngine:
         if verdict.status == "approve":
             if verdict.plan_summary:
                 self._pending_supervisor_notes.append(f"[SUPERVISOR_HINT: {verdict.plan_summary}]")
+                self._record_verified_milestone(epoch_id, verdict.plan_summary)
+            elif verdict.intent_understood:
+                self._record_verified_milestone(epoch_id, verdict.intent_understood)
         elif verdict.status == "guide":
             hint = verdict.plan_summary or verdict.correction_instruction or verdict.intent_understood
             if hint:
                 self._pending_supervisor_notes.append(f"[SUPERVISOR_HINT: {hint}]")
+                self._record_verified_milestone(epoch_id, hint)
             self._record_and_emit(
                 TraceEvent.create(
                     epoch_id=epoch_id,
@@ -1778,6 +2120,10 @@ class OrchestratorEngine:
             )
         elif verdict.status == "correct":
             fix = verdict.correction_instruction or verdict.risk_reason or verdict.plan_summary or "请核对当前界面重新操作"
+            # Replace any stale pending correction so Fast-Track never receives conflicting instructions
+            self._pending_supervisor_notes = [
+                n for n in self._pending_supervisor_notes if not n.startswith("[SUPERVISOR_CORRECTION:")
+            ]
             self._pending_supervisor_notes.append(f"[SUPERVISOR_CORRECTION: {fix}]")
             if self._step_correction_interrupt is not None:
                 self._step_correction_interrupt.set()
@@ -1807,7 +2153,7 @@ class OrchestratorEngine:
                 loop_finished
                 and not self._paused
                 and not self._abort_flag.is_set()
-                and next_step <= self._max_steps_per_epoch
+                and self._within_step_limit(next_step)
                 and epoch_id in self._epoch_intents
             ):
                 self._active_epoch_task = asyncio.create_task(
@@ -1823,6 +2169,8 @@ class OrchestratorEngine:
         elif verdict.status == "abort":
             reason = verdict.risk_reason or verdict.correction_instruction or "后台安全校验触发中止"
             self._cancel_current_work_on_loop(clear_notes=True)
+            self._release_stuck_inputs()
+            self._record_goal_outcome(epoch_id, "已中止", reason)
             self._paused = False
             self._record_and_emit(
                 TraceEvent.create(
@@ -1983,6 +2331,7 @@ class OrchestratorEngine:
             next_step = self._epoch_step_counter.get(epoch_id, 0) + 1
             self._paused_resume_info = (epoch_id, self._epoch_intents[epoch_id], next_step)
         self._cancel_current_work_on_loop(clear_notes=False)
+        self._release_stuck_inputs()
         self._set_state(EngineState.PAUSED_BY_USER, detail)
 
     def resume(self) -> None:
@@ -1995,7 +2344,7 @@ class OrchestratorEngine:
         self._paused_resume_info = None
         if resume_info is not None and resume_info[0] == self._current_epoch:
             epoch_id, intent_text, next_step = resume_info
-            if next_step <= self._max_steps_per_epoch:
+            if self._within_step_limit(next_step):
                 cancel_event = asyncio.Event()
                 self._epoch_cancel_event = cancel_event
                 self._step_correction_interrupt = asyncio.Event()
@@ -2014,6 +2363,7 @@ class OrchestratorEngine:
     def emergency_stop(self, reason: str = "user_hotkey") -> None:
         # Synchronous <1ms flag stops Win32 SendInput glide & TTS immediately!
         self._abort_flag.set()
+        self._release_stuck_inputs()
         self.stop_tts()
         self._run_on_loop(self._emergency_stop_on_loop, reason)
 
@@ -2021,6 +2371,7 @@ class OrchestratorEngine:
         self._paused = True
         self._paused_resume_info = None
         self._cancel_current_work_on_loop(clear_notes=True)
+        self._release_stuck_inputs()
         self._record_and_emit(
             TraceEvent.create(
                 epoch_id=self._current_epoch,
@@ -2048,6 +2399,7 @@ class OrchestratorEngine:
         if self._state is not EngineState.EXECUTING:
             return
         self._abort_flag.set()
+        self._release_stuck_inputs()
         self.stop_tts()
         self._run_on_loop(self._handle_physical_mouse_yield_on_loop, delta_px)
 
@@ -2095,6 +2447,13 @@ class OrchestratorEngine:
         self._last_batch_had_risk = False
         self._last_step_no_screen_change = False
         self._last_step_had_failure = False
+        self._goal_history.clear()
+        self._active_goal_milestones.clear()
+        self._recent_step_trace.clear()
+        self._recent_action_sigs.clear()
+        self._last_applied_verifier_step.clear()
+        self._consecutive_empty_turns = 0
+        self._stuck_loop_triggered = False
         self._set_state(EngineState.IDLE, "已重置上下文")
 
     # ------------------------------------------------------------------

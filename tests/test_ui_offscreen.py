@@ -1793,3 +1793,49 @@ def test_v030_svg_icons_density_shortcuts_and_cp1252_stdout(
     _safe_stdout_write('{"display": "2560×1600 主屏 · 缩放 150%"}')
     decoded = raw_buf.getvalue().decode("utf-8")
     assert "2560×1600" in decoded and "主屏" in decoded
+
+
+def test_v040_max_steps_and_verifier_interval_settings_controls(
+    qapp: QApplication,
+    tmp_path: Path,
+) -> None:
+    cfg_path = tmp_path / "data" / "config.json"
+    cfg = AppConfig(data_dir=str(tmp_path / "data"))
+    assert cfg.model.max_steps_per_epoch == 50
+
+    win = MainWindow(
+        config=cfg,
+        event_bus=EventBus(),
+        env_path=tmp_path / ".env",
+        config_path=cfg_path,
+        sessions_dir=tmp_path / "data" / "sessions",
+    )
+    try:
+        assert win.max_steps_spin.value() == 50
+        assert win.max_steps_spin.minimum() == 0
+        assert win.max_steps_spin.maximum() == 500
+        assert win.max_steps_spin.specialValueText() == "不限制"
+        assert win.verifier_every_k_spin.value() == 3
+
+        emitted: list[AppConfig] = []
+        win.config_updated.connect(emitted.append)
+
+        # Save unlimited (0) and reload
+        win.max_steps_spin.setValue(0)
+        win.verifier_every_k_spin.setValue(5)
+        saved_unlim = win.save_settings()
+        assert saved_unlim is not None
+        assert saved_unlim.model.max_steps_per_epoch == 0
+        assert saved_unlim.model.verifier_every_k_steps == 5
+        assert load_app_config(cfg_path).model.max_steps_per_epoch == 0
+
+        # Save complex-task limit (150 steps) and verify live signal & disk persistence
+        win.max_steps_spin.setValue(150)
+        saved_150 = win.save_settings()
+        assert saved_150 is not None
+        assert saved_150.model.max_steps_per_epoch == 150
+        assert emitted[-1].model.max_steps_per_epoch == 150
+        assert load_app_config(cfg_path).model.max_steps_per_epoch == 150
+    finally:
+        win.shutdown()
+

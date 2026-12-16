@@ -40,6 +40,7 @@ class ModelConfig(BaseModel):
     fast_max_tokens: int = Field(default=768, ge=128, le=8192)
     verifier_max_tokens: int = Field(default=4096, ge=4096, le=32768)
     max_context_turns: int = Field(default=6, ge=2, le=100)
+    max_steps_per_epoch: int = Field(default=50, ge=0, le=500)
     verifier_every_k_steps: int = Field(default=3, ge=1, le=20)
     request_timeout_s: float = Field(default=60.0, ge=5.0, le=300.0)
 

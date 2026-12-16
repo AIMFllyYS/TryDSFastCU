@@ -36,7 +36,8 @@
   - Trace Inspector 实时展示每次调用耗时、TTFT、首个动作耗时、实时 **KV Cache 命中率 %**、思考提炼与 TTS 事件、后台 Verifier 思考链、原始 JSON，以及自适应缩放的**实际发送给 AI 的截图/拼图**与本地实时合成的 **1~9 宫格时间轴拼图**。
 - **多层即时人类接管、可控风险策略与安全刹车**：
   - **显式「允许全部风险操作」开关（`allow_all_risky_actions`）**：可在「安全与权限」页显式开启，跳过所有高危确认抽屉与 Verifier `need_confirm` 弹窗直达执行（顶栏同步亮起「全权限放行」琥珀标识）；关闭时默认在高危操作前弹出内联确认抽屉，支持点击或自然口语（如「确认执行」「取消吧」）确认。
-  - **已打开窗口上下文直达**：每步自动向模型注入当前前台与可见窗口清单 `[Windows: fg="..." | open: ...]`，优先调用 `focus_window` 切窗而非盲找微小任务栏图标；同时后台 Verifier 仅输出语义纠偏而非硬编码像素坐标，并修复了已确认点击在并发纠偏下被吞以及 TTS 队列积压延迟问题。
+  - **目标账本与防跑偏护栏（v0.4.0 新增）**：每轮自动注入 `[GOAL_CHECK]` / `[PREV_GOAL]` 明确核对当前目标与已完成旧目标（滚动上下文压缩时不丢失），区分纯问候/确认与真实桌面操作；正式接通 `verifier_every_k_steps` 周期巡检与同轮过期裁决过滤，内置 3 步死循环检测、`Ctrl+A + clear_first` 重复去重与空轮熔断；**单任务最大步数**可在「核心设置 → DeepSeek 引擎」自由配置（`0~500 步`，默认 `50` 步，`0` 表示不限制）并支持热更新。
+  - **已打开窗口上下文直达与键鼠防粘滞**：每步自动清洗零宽空格（如 Edge 标题 `"Microsoft\u200b Edge"`）并向模型注入可见窗口清单 `[Windows: fg="..." | open: ...]`，支持中英文别名切窗；Win32 执行器新增全局键鼠按键追踪与 `release_active_inputs()`，在急停/暂停/接管/移动前强制释放残留按键，彻底避免全屏误选与右键菜单闪关。
   - 全局紧急停止热键 **`Ctrl+Shift+F12`**（备用 **`Alt+Shift+Esc`**、双击 `Esc`）+ **物理鼠标接管（Physical Mouse Yield）**始终有效（AI 操作期间用户一旦挪动真实鼠标，立即暂停并交还控制权）。
 
 ---
@@ -55,7 +56,7 @@
 | **多模态 KV Cache + 语音同步** | `fast_ctx` / `verifier_ctx` 分离 + Append-Only + `[SPOKEN_TO_USER]` | 真实 Win11 记事本双轮 E2E 命中 **`69.5%` (`1,792/2,580`)**；多轮可达 **`76.9% → 92.8%`** | 携带 `[SPOKEN_TO_USER]` 不击穿 128-token 缓存块 |
 | **并发多级 TTS** | Tier 1 DeepSeek `POST /v1/tools/tts` (`pcm` 24kHz) + Tier 2 WinRT OneCore | DeepSeek 暖 TTFA **`~1.46 s`**；本地 WinRT OneCore 热态 **`11.2 ms`**（`speak_ttfa = 6.7 ms`） | 避开 `format="wav"` 24.8 小时假帧头坑；零新依赖、不阻塞桌面点击 |
 | **真实 Win11 中文输入 & WDA** | 分阶段 15ms 修饰键 `Ctrl+V` 无损粘贴 + `WDA_EXCLUDEFROMCAPTURE` | Win11 WinUI3 记事本双轮中英输入 **100% 逐字准确**；BitBlt 捕获自身 UI 帧差 **`MAD = 0.00`** | 修复 Win11 WinUI3 `KEYEVENTF_UNICODE` 批量乱码与 `GetAsyncKeyState` 吐 `v` 竞态 |
-| **全量自动化验证成绩** | 离线单元测试 + Live DeepSeek API + Live Win11 桌面闭环 E2E | **`170` 离线通过 + `4` Live API 通过 + `5` Live Desktop 通过**（`0 px` 5 点硬件校准误差、`0` 密钥泄漏、`ruff` 0 错） | 真机 DWM 截屏与 5 分类零滚动设置页逐张核验通过 |
+| **全量自动化验证成绩** | 离线单元测试 + Live DeepSeek API + Live Win11 桌面闭环 E2E | **`177` 离线通过 + `4` Live API 通过 + `5` Live Desktop 通过**（`0 px` 5 点硬件校准误差、`0` 密钥泄漏、`ruff` 0 错） | 真机 DWM 截屏与 5 分类零滚动设置页逐张核验通过 |
 
 **详细架构与实测报告**：
 - 设计权衡与逐点批判分析：[docs/DECISION_ANALYSIS.md](docs/DECISION_ANALYSIS.md)
@@ -88,7 +89,7 @@
 在仓库根目录的 Windows PowerShell 5.1 中执行：
 
 ```powershell
-# 1. 一键生成原生中文安装包 dist\TryDeepSeekFastComputerUse-Setup-0.3.0-win64.exe + SHA256SUMS.txt
+# 1. 一键生成原生中文安装包 dist\TryDeepSeekFastComputerUse-Setup-0.4.0-win64.exe + SHA256SUMS.txt
 #    （自动先调用 build_exe.ps1，再调用本机 Inno Setup 6 ISCC.exe；若未安装 Inno Setup 可执行 winget install JRSoftware.InnoSetup）
 .\scripts\build_installer.ps1
 

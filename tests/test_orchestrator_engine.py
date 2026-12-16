@@ -518,6 +518,7 @@ class FakeLlmClient:
 def _make_engine(
     tmp_path: Path,
     *,
+    config: AppConfig | None = None,
     llm: FakeLlmClient | None = None,
     vision: FakeVisionPipeline | None = None,
     audio: FakeAudioCapture | None = None,
@@ -526,9 +527,9 @@ def _make_engine(
     safety: FakeSafetyMonitor | None = None,
     tts: FakeTtsService | None = None,
     thinking_distiller: ThinkingDistiller | None = None,
-    max_steps_per_epoch: int = 12,
+    max_steps_per_epoch: int | None = 12,
 ) -> tuple[OrchestratorEngine, dict[str, Any]]:
-    cfg = AppConfig(data_dir=str(tmp_path))
+    cfg = config if config is not None else AppConfig(data_dir=str(tmp_path))
     cfg.safety.dry_run = True
     bus = EventBus()
     store = TraceStore(tmp_path)
@@ -1776,6 +1777,205 @@ async def test_v020_allow_all_risky_fuzzy_confirm_step_interrupt_and_window_cont
 
     # The confirmed click MUST NOT have been dropped by step_interrupt!
     assert [a.label for a, _ in deps2["executor"].executed] == ["点击发送按钮"]
+
+
+async def test_v040_configurable_max_steps_unlimited_and_live_update(tmp_path: Path) -> None:
+    cfg = AppConfig(data_dir=str(tmp_path / "data"))
+    assert cfg.model.max_steps_per_epoch == 50
+
+    steps_seen: list[int] = []
+
+    async def fast_15_steps(**kwargs: Any) -> FastTrackResponse:
+        sid = kwargs["step_id"]
+        steps_seen.append(sid)
+        # Distinct coords each step so stuck-loop detector doesn't fire
+        act = ActionSpec(op="click", params={"x": 100 + sid * 40, "y": 200}, label=f"step_{sid}")
+        on_ready = kwargs.get("on_action_ready")
+        if on_ready is not None:
+            await on_ready(act)
+        return FastTrackResponse(
+            epoch_id=kwargs["epoch_id"],
+            step_id=sid,
+            actions=[act],
+            say=f"第{sid}步",
+            done=(sid >= 15),
+            raw_text="{}",
+        )
+
+    # 1. Unlimited mode (max_steps_per_epoch=0) executes all 15 steps cleanly (far past old 12-step cap)
+    cfg.model.max_steps_per_epoch = 0
+    engine, deps = _make_engine(
+        tmp_path / "unlimited",
+        config=cfg,
+        llm=FakeLlmClient(fast_handler=fast_15_steps),
+        max_steps_per_epoch=0,
+    )
+    assert engine.max_steps_per_epoch == 0
+    await engine.submit_text_intent("完成 15 步复杂流程")
+    await engine.wait_for_idle(timeout=4.0)
+    assert steps_seen == list(range(1, 16))
+    assert engine.state is EngineState.IDLE
+
+    # 2. update_config() live-updates max_steps_per_epoch
+    updated_cfg = cfg.model_copy(deep=True)
+    updated_cfg.model.max_steps_per_epoch = 80
+    engine.update_config(updated_cfg)
+    assert engine.max_steps_per_epoch == 80
+
+
+async def test_v040_periodic_verifier_stale_step_filter_and_goal_ledger(tmp_path: Path) -> None:
+    cfg = AppConfig(data_dir=str(tmp_path / "data"))
+    cfg.model.verifier_every_k_steps = 2
+
+    step1_gate = asyncio.Event()
+    step3_verdict_done = asyncio.Event()
+
+    async def fast_4_steps(**kwargs: Any) -> FastTrackResponse:
+        sid = kwargs["step_id"]
+        if kwargs["epoch_id"] == 1:
+            act = ActionSpec(op="click", params={"x": 150 + sid * 120, "y": 300}, label=f"s{sid}")
+            on_ready = kwargs.get("on_action_ready")
+            if on_ready is not None:
+                await on_ready(act)
+            if sid == 4:
+                await asyncio.sleep(0.03)
+            return FastTrackResponse(
+                epoch_id=1,
+                step_id=sid,
+                actions=[act],
+                say=f"步骤{sid}",
+                done=(sid >= 4),
+                raw_text="{}",
+            )
+        return FastTrackResponse(epoch_id=2, step_id=sid, actions=[], say="在的", done=True, raw_text="{}")
+
+    async def out_of_order_verifier(**kwargs: Any) -> VerifierVerdict:
+        ep = kwargs["epoch_id"]
+        sid = kwargs["step_id"]
+        if ep == 1 and sid == 1:
+            # Delay step 1 verdict until AFTER step 2 verdict is applied!
+            await asyncio.wait_for(step3_verdict_done.wait(), timeout=2.0)
+            await asyncio.sleep(0.02)
+            return VerifierVerdict(
+                epoch_id=1,
+                step_id=1,
+                status="correct",
+                correction_instruction="过期第1步纠偏不应生效",
+                raw_text='{"status":"correct"}',
+            )
+        if ep == 1 and sid == 2:
+            step1_gate.set()
+            step3_verdict_done.set()
+            return VerifierVerdict(
+                epoch_id=1,
+                step_id=2,
+                status="approve",
+                plan_summary="第二步已确认进展",
+                raw_text='{"status":"approve"}',
+            )
+        return VerifierVerdict(epoch_id=ep, step_id=sid, status="approve", raw_text='{"status":"approve"}')
+
+    engine, deps = _make_engine(
+        tmp_path / "periodic",
+        config=cfg,
+        llm=FakeLlmClient(fast_handler=fast_4_steps, verifier_handler=out_of_order_verifier),
+        max_steps_per_epoch=10,
+    )
+
+    await engine.submit_text_intent("打开浏览器并整理书签")
+    await engine.wait_for_idle(timeout=4.0)
+
+    # Periodic verifier_every_k_steps=2 fired on steps 1, 2, and 4 even with normal screen diff!
+    ep1_v_steps = [c["step_id"] for c in deps["llm"].verifier_calls if c["epoch_id"] == 1]
+    assert ep1_v_steps == [1, 2, 4]
+
+    # Delayed step 1 verdict was ignored as stale (step_superseded)
+    stale_events = [
+        ev for ev in deps["store"].list_events()
+        if ev.kind == "supervisor_sync" and ev.payload.get("stale_ignored") is True
+    ]
+    assert any(ev.payload.get("reason") == "step_superseded" for ev in stale_events)
+
+    # Epoch 2 receives explicit [PREV_GOAL: ...] summarizing Epoch 1's completed goal + [GOAL_CHECK: ...]
+    await engine.submit_text_intent("你好在吗？")
+    await engine.wait_for_idle(timeout=3.0)
+    ep2_prompt = deps["fast_ctx"].user_turns[-1]["text"]
+    assert "[PREV_GOAL:" in ep2_prompt
+    assert "打开浏览器并整理书签" in ep2_prompt
+    assert "[GOAL_CHECK:" in ep2_prompt
+
+
+async def test_v040_stuck_loop_empty_turn_ctrl_a_dedup_and_stuck_input_release(tmp_path: Path) -> None:
+    # 1. Duplicate Ctrl+A + type_text(clear_first=True) strips redundant clear_first=False
+    async def ctrl_a_fast(**kwargs: Any) -> FastTrackResponse:
+        a1 = ActionSpec(op="hotkey", params={"keys": ["ctrl", "a"]}, label="全选")
+        a2 = ActionSpec(
+            op="type_text",
+            params={"text": "deepseek", "clear_first": True, "press_enter": True},
+            label="输入关键词",
+        )
+        on_ready = kwargs.get("on_action_ready")
+        if on_ready is not None:
+            await on_ready(a1)
+            await on_ready(a2)
+        return FastTrackResponse(epoch_id=kwargs["epoch_id"], step_id=1, actions=[a1, a2], done=True, raw_text="{}")
+
+    engine1, deps1 = _make_engine(tmp_path / "ctrla", llm=FakeLlmClient(fast_handler=ctrl_a_fast))
+    await engine1.submit_text_intent("搜索 deepseek")
+    await engine1.wait_for_idle(timeout=3.0)
+    type_acts = [a for a, _ in deps1["executor"].executed if a.op == "type_text"]
+    assert len(type_acts) == 1
+    assert type_acts[0].params["clear_first"] is False
+
+    # 2. 3 identical repeated click steps trigger [STUCK_LOOP_DETECTED] + Verifier on step 4
+    async def stuck_fast(**kwargs: Any) -> FastTrackResponse:
+        sid = kwargs["step_id"]
+        if sid <= 3:
+            act = ActionSpec(op="click", params={"x": 500, "y": 131}, label="重复点顶栏")
+            on_ready = kwargs.get("on_action_ready")
+            if on_ready is not None:
+                await on_ready(act)
+            return FastTrackResponse(epoch_id=1, step_id=sid, actions=[act], done=False, raw_text="{}")
+        return FastTrackResponse(epoch_id=1, step_id=sid, actions=[], say="已停止重试", done=True, raw_text="{}")
+
+    cfg_stuck = AppConfig(data_dir=str(tmp_path / "stuck_data"))
+    cfg_stuck.model.verifier_every_k_steps = 10  # Disable periodic verify so ONLY stuck loop fires on step 4
+    engine2, deps2 = _make_engine(
+        tmp_path / "stuck",
+        config=cfg_stuck,
+        llm=FakeLlmClient(fast_handler=stuck_fast),
+        max_steps_per_epoch=6,
+    )
+    await engine2.submit_text_intent("搜索内容")
+    await engine2.wait_for_idle(timeout=3.0)
+    step4_note = deps2["fast_ctx"].user_turns[3]["supervisor_note"] or ""
+    assert "[STUCK_LOOP_DETECTED:" in step4_note
+    assert 4 in [c["step_id"] for c in deps2["llm"].verifier_calls]
+
+    # 3. 2 consecutive empty non-done turns cleanly stop instead of spinning to max_steps
+    empty_calls = 0
+
+    async def empty_fast(**kwargs: Any) -> FastTrackResponse:
+        nonlocal empty_calls
+        empty_calls += 1
+        return FastTrackResponse(epoch_id=1, step_id=kwargs["step_id"], actions=[], say="能看到", done=False, raw_text="{}")
+
+    engine3, _ = _make_engine(
+        tmp_path / "empty",
+        llm=FakeLlmClient(fast_handler=empty_fast),
+        max_steps_per_epoch=10,
+    )
+    await engine3.submit_text_intent("你能看到我的屏幕吗？")
+    await engine3.wait_for_idle(timeout=3.0)
+    assert empty_calls == 2
+    assert engine3.state is EngineState.IDLE
+
+    # 4. emergency_stop() calls executor.release_active_inputs() to prevent stuck mouse/keys
+    release_hits: list[int] = []
+    deps1["executor"].release_active_inputs = lambda: (release_hits.append(1) or 0)  # type: ignore[attr-defined]
+    engine1.emergency_stop("test_release")
+    assert len(release_hits) >= 1
+
 
 
 

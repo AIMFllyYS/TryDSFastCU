@@ -118,6 +118,39 @@ def test_schema_and_prompts_invariants() -> None:
     assert FAST_TRACK_SYSTEM_PROMPT != VERIFIER_SYSTEM_PROMPT
 
 
+def test_v040_goal_summary_preserved_across_rollover_and_prompt_hygiene() -> None:
+    # Prompt hygiene checks (anti-hallucination, Ctrl+A / clear_first guard, right-click guard)
+    assert 600 < len(FAST_TRACK_SYSTEM_PROMPT) < 2200
+    assert "[GOAL_CHECK]" in FAST_TRACK_SYSTEM_PROMPT
+    assert "[PREV_GOAL]" in FAST_TRACK_SYSTEM_PROMPT
+    assert "clear_first:false" in FAST_TRACK_SYSTEM_PROMPT
+    assert "ask_user" in FAST_TRACK_SYSTEM_PROMPT
+    assert "[STUCK_LOOP_DETECTED]" in FAST_TRACK_SYSTEM_PROMPT
+    assert 'button:"right"' in FAST_TRACK_SYSTEM_PROMPT
+    assert "GOAL ALIGNMENT" in VERIFIER_SYSTEM_PROMPT
+    assert "Ctrl+A" in VERIFIER_SYSTEM_PROMPT
+
+    # ContextManager preserves goal ledger verbatim across rollover compaction
+    ctx = ContextManager("fast", max_turns=3, keep_recent_turns=1)
+    ctx.set_goal_summary('E10活跃目标="整理本月报销单" (已确认: 已打开Excel) | 前序E9="在吗" [已完成]')
+    for step in range(1, 5):
+        ctx.append_user_turn(f"步骤 {step} 操作")
+        ctx.append_assistant_turn(f'{{"actions":[],"say":"第{step}步","done":false}}')
+
+    assert ctx.compaction_count >= 1
+    msgs = ctx.build_messages()
+    summary_msgs = [m for m in msgs if isinstance(m.get("content"), str) and "[PRIOR_CONTEXT_SUMMARY]" in m["content"]]
+    assert len(summary_msgs) == 1
+    assert "整理本月报销单" in summary_msgs[0]["content"]
+    assert "已打开Excel" in summary_msgs[0]["content"]
+
+    ctx.set_max_turns(8)
+    assert ctx.needs_compaction is False
+    ctx.reset()
+    assert ctx.turn_count == 0
+    assert ctx._goal_summary == ""
+
+
 def test_protocol_conformance() -> None:
     cfg = AppConfig()
     ctx = ContextManager("fast")

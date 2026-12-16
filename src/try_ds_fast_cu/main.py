@@ -188,6 +188,10 @@ class AppRuntime:
         self.executor.dry_run = bool(updated.safety.dry_run)
         self.fast_ctx.set_collage_mode(updated.vision.collage_mode)
         self.verifier_ctx.set_collage_mode(updated.vision.collage_mode)
+        for ctx in (self.fast_ctx, self.verifier_ctx):
+            set_max = getattr(ctx, "set_max_turns", None)
+            if callable(set_max):
+                set_max(updated.model.max_context_turns)
         self.vision.update_config(updated.vision)
         self.llm.update_config(updated)
         self.asr.update_config(updated)
@@ -319,6 +323,7 @@ def build_runtime(
         thinking_distiller=thinking_distiller,
         safety_monitor=safety_monitor,
         window_list_provider=list_visible_windows,
+        max_steps_per_epoch=config.model.max_steps_per_epoch,
     )
 
     return AppRuntime(

@@ -63,6 +63,7 @@ from .win32_input import (
     move_smooth,
     norm_to_phys,
     phys_to_abs,
+    release_active_inputs,
     resolve_vk,
     scroll,
     vk_to_scancode,
@@ -70,6 +71,7 @@ from .win32_input import (
 from .windows import (
     WDA_EXCLUDEFROMCAPTURE,
     WDA_NONE,
+    clean_window_title,
     find_window_by_title,
     focus_window_by_title,
     get_foreground_hwnd,
@@ -80,6 +82,7 @@ from .windows import (
     is_current_process_elevated,
     is_foreground_window_elevated,
     list_visible_windows,
+    match_window_title,
     restore_foreground_hwnd,
     set_window_exclude_from_capture,
 )
@@ -93,6 +96,8 @@ __all__ = [
     "get_window_display_affinity",
     "get_foreground_hwnd",
     "get_window_title",
+    "clean_window_title",
+    "match_window_title",
     "restore_foreground_hwnd",
     "find_window_by_title",
     "focus_window_by_title",
@@ -143,6 +148,7 @@ __all__ = [
     "scroll",
     "hotkey",
     "key_press",
+    "release_active_inputs",
     # typing.py
     "CLIPBOARD_PASTE_WAIT_S",
     "UNICODE_CHAR_DELAY_S",
