@@ -352,7 +352,9 @@ class VisionPipeline:
 
         burst_collage: EncodedImage | None = None
         if cfg.collage_mode == CollageMode.HYBRID_DELTA_BURST:
-            if len(kept_frames) >= 2:
+            # Only attach burst collage for genuine multi-stage transitions (>=3 frames);
+            # 2-frame before/after pairs already exist across KV turns and can distort 16:10 grounding.
+            if len(kept_frames) >= 3:
                 burst_collage = self._collage.build(
                     kept_frames,
                     capture_ms=last_capture_ms,

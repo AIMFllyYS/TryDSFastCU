@@ -281,44 +281,65 @@ async def test_vision_pipeline_hybrid_adaptive_burst_and_early_settle(tmp_path: 
     f0 = _make_bgra(640, 400, (20, 20, 20))
     f1 = _make_bgra(640, 400, (90, 90, 90))
     f2 = _make_bgra(640, 400, (180, 180, 180))
-    # f2 repeats -> should settle and exit early after sampling 3 frames (not all 9)!
-    mock_cap = _SequenceMockCapturer([f0, f1, f2, f2, f2, f2])
+    f3 = _make_bgra(640, 400, (240, 240, 240))
+
+    # Case 1: Only 2 changed frames (f1, f2 then settles) -> clean standalone primary frame ONLY
+    # (avoids attaching a 16:9 2-frame collage that degrades 16:10 grounding precision!)
+    mock_cap_2 = _SequenceMockCapturer([f0, f1, f2, f2, f2, f2])
     cfg = VisionConfig(
         collage_mode=CollageMode.HYBRID_DELTA_BURST,
         burst_probe_interval_ms=100,
         burst_max_frames=9,
         burst_max_window_ms=1500,
     )
-    pipe = VisionPipeline(cfg, capturer=mock_cap, read_cursor=False)
-    assert isinstance(pipe, VisionPipelineProtocol)
-
+    pipe2 = VisionPipeline(cfg, capturer=mock_cap_2, read_cursor=False)
+    assert isinstance(pipe2, VisionPipelineProtocol)
     try:
-        enc0, prev = pipe.capture_single(save_dir=tmp_path, step_tag="init")
+        enc0, prev = pipe2.capture_single(save_dir=tmp_path, step_tag="init")
         assert enc0.saved_path is not None and Path(enc0.saved_path).is_file()
 
         clicks = (ClickMarker(index=1, x_norm=500, y_norm=500),)
-        bundle, latest = await pipe.capture_adaptive_burst(
+        bundle2, latest2 = await pipe2.capture_adaptive_burst(
             prev,
             click_markers=clicks,
             interval_ms=10,
             max_window_ms=500,
             save_dir=tmp_path,
-            step_tag="step1",
+            step_tag="step1_two",
         )
-        # f1 (changed), f2 (changed), f2 (settled -> immediate early exit!)
-        assert bundle.frames_sampled == 3
-        assert bundle.frames_kept == 2
-        assert bundle.diff_mad > 10.0
-        assert bundle.primary_frame.frame_count == 1
-        assert bundle.burst_collage is not None
-        assert bundle.burst_collage.frame_count == 2
-        assert bundle.burst_collage.grid_shape == (1, 2)
-        assert bundle.primary_frame.saved_path is not None
-        assert bundle.burst_collage.saved_path is not None
-        assert latest.width == 640 and latest.height == 400
+        assert bundle2.frames_sampled == 3
+        assert bundle2.frames_kept == 2
+        assert bundle2.diff_mad > 10.0
+        assert bundle2.primary_frame.frame_count == 1
+        assert bundle2.burst_collage is None
+        assert bundle2.primary_frame.saved_path is not None
+        assert latest2.width == 640 and latest2.height == 400
     finally:
-        pipe.close()
-    assert mock_cap.closed
+        pipe2.close()
+    assert mock_cap_2.closed
+
+    # Case 2: >=3 genuine multi-stage transitions (f1, f2, f3, then settles) -> attaches 3-frame burst collage!
+    mock_cap_3 = _SequenceMockCapturer([f0, f1, f2, f3, f3, f3])
+    pipe3 = VisionPipeline(cfg, capturer=mock_cap_3, read_cursor=False)
+    try:
+        _, prev3 = pipe3.capture_single(save_dir=tmp_path, step_tag="init3")
+        bundle3, latest3 = await pipe3.capture_adaptive_burst(
+            prev3,
+            click_markers=(ClickMarker(index=1, x_norm=500, y_norm=500),),
+            interval_ms=10,
+            max_window_ms=500,
+            save_dir=tmp_path,
+            step_tag="step1_three",
+        )
+        assert bundle3.frames_sampled == 4
+        assert bundle3.frames_kept == 3
+        assert bundle3.burst_collage is not None
+        assert bundle3.burst_collage.frame_count == 3
+        assert bundle3.burst_collage.saved_path is not None
+        assert latest3.width == 640 and latest3.height == 400
+    finally:
+        pipe3.close()
+    assert mock_cap_3.closed
 
 
 async def test_vision_pipeline_static_early_exit_and_abort() -> None:

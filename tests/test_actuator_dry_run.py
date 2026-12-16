@@ -820,3 +820,37 @@ def test_safety_monitor_hotkey_register_and_immediate_unregister_without_hooks()
     finally:
         mon.stop()
     assert mon.is_running is False
+
+
+def test_v020_phys_to_abs_with_flags_and_window_listing() -> None:
+    from try_ds_fast_cu.actuator import list_visible_windows
+    from try_ds_fast_cu.actuator.win32_input import phys_to_abs_with_flags
+    from try_ds_fast_cu.core.display import MOUSEEVENTF_VIRTUALDESK, DisplayGeometry
+
+    spec = MonitorSpec(width=2560, height=1600, dpi_scale=1.5)
+    ax, ay, flags = phys_to_abs_with_flags(1280, 800, spec)
+    assert 32700 <= ax <= 32850
+    assert 32700 <= ay <= 32850
+    assert flags == 0
+
+    dual_geom = DisplayGeometry(
+        width=2560,
+        height=1600,
+        dpi_scale=1.5,
+        virtual_x=-1920,
+        virtual_y=0,
+        virtual_width=4480,
+        virtual_height=1600,
+        monitor_count=2,
+    )
+    ax2, ay2, flags2 = phys_to_abs_with_flags(0, 800, dual_geom)
+    assert flags2 == MOUSEEVENTF_VIRTUALDESK
+    assert 28000 <= ax2 <= 28200
+    assert 32700 <= ay2 <= 32850
+
+    # Read-only visible windows list never throws and returns tuple(str, list[str])
+    fg, titles = list_visible_windows(limit=6)
+    assert isinstance(fg, str)
+    assert isinstance(titles, list)
+    assert len(titles) <= 6
+

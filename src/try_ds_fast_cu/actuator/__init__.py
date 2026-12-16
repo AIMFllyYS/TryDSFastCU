@@ -79,6 +79,7 @@ from .windows import (
     init_dpi_awareness,
     is_current_process_elevated,
     is_foreground_window_elevated,
+    list_visible_windows,
     restore_foreground_hwnd,
     set_window_exclude_from_capture,
 )
@@ -95,6 +96,7 @@ __all__ = [
     "restore_foreground_hwnd",
     "find_window_by_title",
     "focus_window_by_title",
+    "list_visible_windows",
     "is_current_process_elevated",
     "is_foreground_window_elevated",
     "get_primary_monitor_spec",

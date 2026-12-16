@@ -2,31 +2,58 @@
 
 Zero third-party UI dependencies — pure `PySide6-Essentials` `QPainter` widgets:
 - `IosToggleSwitch`: Animated springy pill toggle replacing native checkboxes.
+- `IosGlassSelect`: Native frosted button + custom `QMenu` popup selector (ignores mouse wheel!).
+- `IosSegmentedMenu`: Native iOS segmented category menu bar (click-only, ignores mouse wheel!).
+- `NoWheelSlider`: Wheel-safe horizontal slider preventing accidental scroll mutations.
 - `GlassCard`: Frosted translucent rounded card with 1px top specular highlight.
 - `ThemeSwatchCard`: Visual mini-preview tile for instant 4-theme switching.
 - `GlassVolumeBar`: Smooth 20-segment translucent audio RMS visualizer.
 - `StatusPillChip`: High-contrast frosted pill badge with glowing semantic dot.
+- `GlassComboBox` / `GlassSpinBox`: HiDPI vector-chevron inputs that ignore mouse wheel scrolling.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QVariantAnimation
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
+from dataclasses import dataclass
+from typing import Any
+
+from PySide6.QtCore import (
+    QEasingCurve,
+    QPoint,
+    QPointF,
+    QRectF,
+    QSize,
+    Qt,
+    QVariantAnimation,
+    Signal,
+)
+from PySide6.QtGui import (
+    QAction,
+    QColor,
+    QFont,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QWheelEvent,
+)
 from PySide6.QtWidgets import (
     QAbstractButton,
     QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QSizePolicy,
+    QSlider,
     QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
 from ..core.models import ThemeId
-from .theme import FONT_UI_FAMILY, ThemeTokens, color_with_alpha, get_theme_tokens
+from .theme import FONT_UI_FAMILY, ThemeTokens, color_with_alpha, get_theme_tokens, rgba_str
 
 
 class IosToggleSwitch(QAbstractButton):
@@ -394,8 +421,370 @@ class StatusPillChip(QFrame):
         self._label.setStyleSheet(f"color: {fg}; font-size: 11px; font-weight: 700; background: transparent;")
 
 
+@dataclass
+class _GlassSelectItem:
+    text: str
+    data: Any = None
+    tooltip: str = ""
+
+
+class IosGlassSelect(QPushButton):
+    """Native bespoke iOS frosted menu selector (click-only QMenu popup, NEVER mutates on wheel!).
+
+    Provides a drop-in API compatible with `QComboBox` (`addItem`, `findData`, `currentData`,
+    `setCurrentIndex`, `currentIndexChanged`) while completely replacing native wheel-prone
+    combo boxes with a bespoke frosted button + custom `QMenu`.
+    """
+
+    currentIndexChanged = Signal(int)
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        tokens: ThemeTokens | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._tokens = tokens or get_theme_tokens(ThemeId.IOS_LIGHT_GLASS)
+        self._items: list[_GlassSelectItem] = []
+        self._current_index: int = -1
+        self._menu_open: bool = False
+        self._hovered: bool = False
+
+        self.setObjectName("iosGlassSelect")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMinimumHeight(34)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.clicked.connect(self.open_menu)
+
+    def apply_theme_tokens(self, tokens: ThemeTokens) -> None:
+        self._tokens = tokens
+        self.update()
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        # Explicitly ignore wheel scrolling so users NEVER accidentally switch options!
+        event.ignore()
+
+    def enterEvent(self, event: object) -> None:
+        self._hovered = True
+        self.update()
+        super().enterEvent(event)  # type: ignore[arg-type]
+
+    def leaveEvent(self, event: object) -> None:
+        self._hovered = False
+        self.update()
+        super().leaveEvent(event)  # type: ignore[arg-type]
+
+    def addItem(self, text: str, userData: Any = None) -> None:
+        self._items.append(_GlassSelectItem(text=str(text), data=userData))
+        if self._current_index < 0:
+            self._current_index = 0
+        self.update()
+
+    def addItems(self, texts: list[str] | tuple[str, ...]) -> None:
+        for txt in texts:
+            self.addItem(str(txt), str(txt))
+
+    def clear(self) -> None:
+        self._items.clear()
+        self._current_index = -1
+        self.update()
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def currentIndex(self) -> int:
+        return self._current_index
+
+    def setCurrentIndex(self, index: int) -> None:
+        idx = int(index)
+        if not (0 <= idx < len(self._items)):
+            return
+        changed = idx != self._current_index
+        self._current_index = idx
+        tip = self._items[idx].tooltip
+        if tip:
+            self.setToolTip(tip)
+        self.update()
+        if changed:
+            self.currentIndexChanged.emit(idx)
+
+    def currentData(self) -> Any:
+        if 0 <= self._current_index < len(self._items):
+            return self._items[self._current_index].data
+        return None
+
+    def currentText(self) -> str:
+        if 0 <= self._current_index < len(self._items):
+            return self._items[self._current_index].text
+        return ""
+
+    def itemText(self, index: int) -> str:
+        if 0 <= index < len(self._items):
+            return self._items[index].text
+        return ""
+
+    def itemData(self, index: int, role: int = int(Qt.ItemDataRole.UserRole)) -> Any:
+        if 0 <= index < len(self._items):
+            if role == int(Qt.ItemDataRole.ToolTipRole):
+                return self._items[index].tooltip
+            return self._items[index].data
+        return None
+
+    def setItemData(self, index: int, value: Any, role: int = int(Qt.ItemDataRole.UserRole)) -> None:
+        if 0 <= index < len(self._items):
+            if role == int(Qt.ItemDataRole.ToolTipRole):
+                self._items[index].tooltip = str(value or "")
+                if index == self._current_index and self._items[index].tooltip:
+                    self.setToolTip(self._items[index].tooltip)
+            else:
+                self._items[index].data = value
+
+    def findData(self, data: Any) -> int:
+        for idx, item in enumerate(self._items):
+            if item.data == data:
+                return idx
+        return -1
+
+    def setEditText(self, text: str) -> None:
+        cleaned = str(text or "").strip()
+        idx = self.findData(cleaned)
+        if idx >= 0:
+            self.setCurrentIndex(idx)
+            return
+        if not cleaned:
+            if self._items:
+                self.setCurrentIndex(0)
+            return
+        self.addItem(f"自定义: {cleaned}", cleaned)
+        self.setCurrentIndex(len(self._items) - 1)
+
+    def build_menu(self) -> QMenu:
+        """Build a bespoke frosted native `QMenu` containing all items with active checkmark."""
+        menu = QMenu(self)
+        menu.setObjectName("iosGlassMenu")
+        menu.setToolTipsVisible(True)
+        menu.setMinimumWidth(max(220, self.width()))
+        for idx, item in enumerate(self._items):
+            is_cur = idx == self._current_index
+            prefix = "✓  " if is_cur else "     "
+            act = QAction(f"{prefix}{item.text}", menu)
+            act.setCheckable(True)
+            act.setChecked(is_cur)
+            act.setData(idx)
+            if item.tooltip:
+                act.setToolTip(item.tooltip)
+            act.triggered.connect(lambda _checked=False, i=idx: self.setCurrentIndex(i))
+            menu.addAction(act)
+        return menu
+
+    def open_menu(self) -> None:
+        if not self._items:
+            return
+        menu = self.build_menu()
+        self._menu_open = True
+        self.update()
+        try:
+            pos = self.mapToGlobal(QPoint(0, self.height() + 4))
+            menu.exec(pos)
+        finally:
+            self._menu_open = False
+            self.update()
+
+    def sizeHint(self) -> QSize:
+        fm = self.fontMetrics()
+        max_w = max((fm.horizontalAdvance(it.text) for it in self._items), default=120)
+        return QSize(max(160, min(420, max_w + 54)), 34)
+
+    def paintEvent(self, _event: object) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        t = self._tokens
+
+        rect = QRectF(0.75, 0.75, self.width() - 1.5, self.height() - 1.5)
+        radius = 10.0
+
+        # Background glass fill
+        if self._menu_open:
+            bg = QColor(t.bg_input_focus)
+        elif self._hovered:
+            bg = QColor(t.bg_input_focus) if not t.is_dark else QColor(34, 44, 62, 232)
+        else:
+            bg = QColor(255, 255, 255, 224) if not t.is_dark else QColor(14, 20, 30, 224)
+
+        if not self.isEnabled():
+            bg.setAlpha(int(bg.alpha() * 0.55))
+
+        p.setBrush(bg)
+        if self._menu_open or self.hasFocus():
+            pen = QPen(QColor(t.accent_primary), 1.6)
+        elif self._hovered:
+            pen = QPen(QColor(15, 23, 42, 46 if not t.is_dark else 90), 1.1)
+        else:
+            pen = QPen(QColor(15, 23, 42, 26 if not t.is_dark else 58), 1.0)
+        p.setPen(pen)
+        p.drawRoundedRect(rect, radius, radius)
+
+        # Subtle top specular edge
+        spec = QColor(255, 255, 255, 195 if not t.is_dark else 34)
+        p.setPen(QPen(spec, 1.0))
+        p.drawLine(QPointF(rect.left() + radius, rect.top() + 0.6), QPointF(rect.right() - radius, rect.top() + 0.6))
+
+        # Subtle divider before right chevron zone
+        div_x = self.width() - 30.0
+        div_c = QColor(15, 23, 42, 22) if not t.is_dark else QColor(148, 163, 184, 44)
+        p.setPen(QPen(div_c, 1.0))
+        p.drawLine(QPointF(div_x, rect.top() + 6.0), QPointF(div_x, rect.bottom() - 6.0))
+
+        # Current selected text (elided cleanly)
+        text_rect = QRectF(12.0, 0.0, max(20.0, div_x - 18.0), float(self.height()))
+        p.setFont(self.font())
+        elided = p.fontMetrics().elidedText(
+            self.currentText(),
+            Qt.TextElideMode.ElideRight,
+            int(text_rect.width()),
+        )
+        p.setPen(QColor(t.text_primary if self.isEnabled() else t.text_muted))
+        p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, elided)
+
+        # Antialiased chevron (flips up gently when menu is open)
+        cx = self.width() - 15.0
+        cy = self.height() / 2.0
+        chevron = QPainterPath()
+        if self._menu_open:
+            chevron.moveTo(cx - 4.2, cy + 2.0)
+            chevron.lineTo(cx, cy - 2.4)
+            chevron.lineTo(cx + 4.2, cy + 2.0)
+        else:
+            chevron.moveTo(cx - 4.2, cy - 2.0)
+            chevron.lineTo(cx, cy + 2.4)
+            chevron.lineTo(cx + 4.2, cy - 2.0)
+
+        col_hex = t.accent_primary if (self._menu_open or self._hovered or self.hasFocus()) else t.text_secondary
+        p.setPen(
+            QPen(
+                QColor(col_hex),
+                1.8,
+                Qt.PenStyle.SolidLine,
+                Qt.PenCapStyle.RoundCap,
+                Qt.PenJoinStyle.RoundJoin,
+            )
+        )
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(chevron)
+        p.end()
+
+
+class IosSegmentedMenu(QFrame):
+    """Native iOS frosted segmented menu bar for instant click-based category switching."""
+
+    currentIndexChanged = Signal(int)
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        tokens: ThemeTokens | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._tokens = tokens or get_theme_tokens(ThemeId.IOS_LIGHT_GLASS)
+        self._buttons: list[QPushButton] = []
+        self._current_index: int = -1
+
+        self.setObjectName("iosSegmentTrack")
+        self._lay = QHBoxLayout(self)
+        self._lay.setContentsMargins(5, 5, 5, 5)
+        self._lay.setSpacing(6)
+        self._restyle()
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        # Click-only native menu bar: scrolling NEVER switches categories!
+        event.ignore()
+
+    def add_item(self, label: str, *, tooltip: str = "") -> QPushButton:
+        idx = len(self._buttons)
+        btn = QPushButton(label, self)
+        btn.setProperty("segment", True)
+        btn.setCheckable(True)
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        if tooltip:
+            btn.setToolTip(tooltip)
+        btn.clicked.connect(lambda _checked=False, i=idx: self.set_current_index(i))
+        self._buttons.append(btn)
+        self._lay.addWidget(btn, 1)
+        if self._current_index < 0:
+            self.set_current_index(0)
+        return btn
+
+    def count(self) -> int:
+        return len(self._buttons)
+
+    def current_index(self) -> int:
+        return self._current_index
+
+    def button_at(self, index: int) -> QPushButton:
+        return self._buttons[index]
+
+    def set_current_index(self, index: int) -> None:
+        if not (0 <= index < len(self._buttons)):
+            return
+        changed = index != self._current_index
+        self._current_index = index
+        for i, btn in enumerate(self._buttons):
+            btn.blockSignals(True)
+            btn.setChecked(i == index)
+            btn.blockSignals(False)
+        if changed:
+            self.currentIndexChanged.emit(index)
+
+    def apply_theme_tokens(self, tokens: ThemeTokens) -> None:
+        self._tokens = tokens
+        self._restyle()
+
+    def _restyle(self) -> None:
+        t = self._tokens
+        track_bg = "rgba(15, 23, 42, 0.34)" if t.is_dark else "rgba(15, 23, 42, 0.055)"
+        active_bg = "rgba(38, 48, 66, 0.96)" if t.is_dark else "rgba(255, 255, 255, 0.96)"
+        hover_bg = "rgba(255, 255, 255, 0.08)" if t.is_dark else "rgba(255, 255, 255, 0.60)"
+        active_bd = rgba_str(t.accent_primary, 0.42)
+        self.setStyleSheet(
+            f"QFrame#iosSegmentTrack {{"
+            f" background-color: {track_bg};"
+            f" border: 1px solid {t.border_subtle};"
+            f" border-radius: 14px;"
+            f"}}"
+            f"QPushButton[segment='true'] {{"
+            f" background-color: transparent;"
+            f" border: 1px solid transparent;"
+            f" border-radius: 10px;"
+            f" padding: 7px 12px;"
+            f" color: {t.text_secondary};"
+            f" font-weight: 600;"
+            f" font-size: 13px;"
+            f"}}"
+            f"QPushButton[segment='true']:hover {{"
+            f" background-color: {hover_bg};"
+            f" color: {t.text_primary};"
+            f"}}"
+            f"QPushButton[segment='true']:checked {{"
+            f" background-color: {active_bg};"
+            f" border: 1px solid {active_bd};"
+            f" color: {t.accent_primary};"
+            f" font-weight: 700;"
+            f"}}"
+        )
+
+
+class NoWheelSlider(QSlider):
+    """`QSlider` ignoring mouse wheel events so scrolling never mutates slider values."""
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        event.ignore()
+
+
 class GlassComboBox(QComboBox):
-    """Drop-in `QComboBox` painting an antialiased iOS chevron (`∨`) on HiDPI."""
+    """Drop-in `QComboBox` painting an antialiased iOS chevron (`∨`) and ignoring wheel scroll."""
 
     def __init__(
         self,
@@ -406,6 +795,9 @@ class GlassComboBox(QComboBox):
         super().__init__(parent)
         self._tokens = tokens or get_theme_tokens(ThemeId.IOS_LIGHT_GLASS)
         self._popup_open = False
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        event.ignore()
 
     def apply_theme_tokens(self, tokens: ThemeTokens) -> None:
         self._tokens = tokens
@@ -452,7 +844,7 @@ class GlassComboBox(QComboBox):
 
 
 class GlassSpinBox(QSpinBox):
-    """Drop-in `QSpinBox` painting crisp antialiased stepper chevrons (`∧` / `∨`)."""
+    """Drop-in `QSpinBox` painting crisp antialiased stepper chevrons (`∧` / `∨`) and ignoring wheel scroll."""
 
     def __init__(
         self,
@@ -463,6 +855,9 @@ class GlassSpinBox(QSpinBox):
         super().__init__(parent)
         self._tokens = tokens or get_theme_tokens(ThemeId.IOS_LIGHT_GLASS)
         self.setMinimumWidth(112)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        event.ignore()
 
     def apply_theme_tokens(self, tokens: ThemeTokens) -> None:
         self._tokens = tokens

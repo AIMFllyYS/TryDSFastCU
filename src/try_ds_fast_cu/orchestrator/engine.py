@@ -19,9 +19,11 @@ import re
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from typing import Any
 
 from try_ds_fast_cu.core.config import AppConfig
+from try_ds_fast_cu.core.display import probe_display_geometry
 from try_ds_fast_cu.core.events import (
     ActionDispatchedEvent,
     AudioLevelEvent,
@@ -75,8 +77,38 @@ logger = logging.getLogger(__name__)
 
 _RISK_RANK: dict[RiskLevel, int] = {"safe": 0, "caution": 1, "destructive": 2}
 _PUNCT_ONLY_RE = re.compile(r"^[\s.,!?;:。，！？、；：…\-~_\W]+$", re.UNICODE)
-_CONFIRM_WORDS = frozenset({"确认", "确认执行", "执行", "好的", "同意", "可以", "是的", "yes", "ok", "confirm"})
+_CONFIRM_WORDS = frozenset({"确认", "确认执行", "执行", "好的", "同意", "可以", "是的", "允许", "yes", "ok", "confirm"})
 _CANCEL_WORDS = frozenset({"取消", "停止", "不要", "算了", "拦截", "不", "no", "cancel", "stop", "abort"})
+_CONFIRM_PHRASES = (
+    "确认执行",
+    "允许执行",
+    "继续执行",
+    "同意执行",
+    "可以执行",
+    "直接执行",
+    "放行执行",
+    "点确认",
+    "确认吧",
+    "确认啊",
+    "执行吧",
+    "执行啊",
+    "同意了",
+    "批准",
+)
+_CANCEL_PHRASES = (
+    "不要执行",
+    "别执行",
+    "取消执行",
+    "不要确认",
+    "别确认",
+    "取消吧",
+    "不要了",
+    "算了吧",
+    "停下来",
+    "赶紧停",
+    "停止执行",
+    "先取消",
+)
 _RECENT_CLICK_TTL_S = 15.0
 _MAX_CLAMPED_WAIT_MS = 200
 
@@ -87,7 +119,24 @@ def _format_exc(exc: Exception) -> str:
 
 
 def _normalize_short_utterance(text: str) -> str:
-    return re.sub(r"[\s。，,.!！?？]+", "", text).strip().lower()
+    return re.sub(r"[\s。，,.!！?？、；;：:…~]+", "", text).strip().lower()
+
+
+def _match_confirm_or_cancel(text: str) -> bool | None:
+    """Match exact or natural spoken Chinese/English confirmation or cancellation phrases."""
+    norm = _normalize_short_utterance(text)
+    if not norm:
+        return None
+    if norm in _CANCEL_WORDS:
+        return False
+    if norm in _CONFIRM_WORDS:
+        return True
+    if len(norm) <= 40:
+        if any(phrase in norm for phrase in _CANCEL_PHRASES):
+            return False
+        if any(phrase in norm for phrase in _CONFIRM_PHRASES):
+            return True
+    return None
 
 
 def _max_risk(a: RiskLevel, b: RiskLevel) -> RiskLevel:
@@ -123,6 +172,7 @@ class OrchestratorEngine:
         safety_monitor: SafetyMonitorProtocol | None = None,
         tts: TtsServiceProtocol | None = None,
         thinking_distiller: ThinkingDistillerProtocol | None = None,
+        window_list_provider: Callable[[], tuple[str, list[str]]] | None = None,
         max_steps_per_epoch: int = 12,
     ) -> None:
         self._config = config
@@ -140,6 +190,7 @@ class OrchestratorEngine:
         self._distiller: ThinkingDistillerProtocol = (
             thinking_distiller if thinking_distiller is not None else ThinkingDistiller()
         )
+        self._window_list_provider = window_list_provider
         self._max_steps_per_epoch = max(1, max_steps_per_epoch)
 
         self._state: EngineState = EngineState.IDLE
@@ -791,14 +842,14 @@ class OrchestratorEngine:
                     )
                 )
                 return self._current_epoch
-            norm = _normalize_short_utterance(cleaned_confirm)
-            if norm in _CONFIRM_WORDS:
+            decision = _match_confirm_or_cancel(cleaned_confirm)
+            if decision is True:
                 self._bus.publish(
                     TranscriptEvent(text=cleaned_confirm, is_final=True, epoch_id=self._current_epoch, rtt_ms=res.rtt_ms)
                 )
                 self.confirm_pending_action(True)
                 return self._current_epoch
-            if norm in _CANCEL_WORDS:
+            if decision is False:
                 self._bus.publish(
                     TranscriptEvent(text=cleaned_confirm, is_final=True, epoch_id=self._current_epoch, rtt_ms=res.rtt_ms)
                 )
@@ -954,11 +1005,11 @@ class OrchestratorEngine:
 
         # Allow typing "确认" / "取消" while in AWAITING_CONFIRM
         if self._pending_confirm_future is not None and not self._pending_confirm_future.done():
-            norm = _normalize_short_utterance(cleaned)
-            if norm in _CONFIRM_WORDS:
+            decision = _match_confirm_or_cancel(cleaned)
+            if decision is True:
                 self.confirm_pending_action(True)
                 return self._current_epoch
-            if norm in _CANCEL_WORDS:
+            if decision is False:
                 self.confirm_pending_action(False)
                 return self._current_epoch
 
@@ -1099,13 +1150,14 @@ class OrchestratorEngine:
                     )
                 )
 
-                # 2. Build append-only Fast-Track user turn (+ Supervisor notes & [SPOKEN_TO_USER])
+                # 2. Build append-only Fast-Track user turn (+ Windows context, Supervisor notes & [SPOKEN_TO_USER])
                 supervisor_note = self._drain_supervisor_notes()
                 spoken_context = self._drain_spoken_context()
+                win_ctx = await asyncio.to_thread(self._format_windows_context)
                 if step_id == 1:
-                    user_text = f"用户指令: {intent_text}"
+                    user_text = f"用户指令: {intent_text}{win_ctx}"
                 else:
-                    user_text = f"[Step {step_id} | 原指令: {intent_text} | 上步执行: {last_exec_summary}]"
+                    user_text = f"[Step {step_id} | 原指令: {intent_text} | 上步执行: {last_exec_summary}]{win_ctx}"
 
                 self._append_user_turn_compat(
                     self._fast_ctx,
@@ -1138,7 +1190,7 @@ class OrchestratorEngine:
                     verifier_prompt_text = (
                         f"用户原始指令: {intent_text}\n"
                         f"当前轮次: epoch={epoch_id}, step={step_id}\n"
-                        f"上步执行摘要: {last_exec_summary or '首次执行'}"
+                        f"上步执行摘要: {last_exec_summary or '首次执行'}{win_ctx}"
                     )
                     self._append_user_turn_compat(
                         self._verifier_ctx,
@@ -1365,7 +1417,7 @@ class OrchestratorEngine:
                     epoch_id != self._current_epoch
                     or cancel_event.is_set()
                     or self._abort_flag.is_set()
-                    or step_interrupt.is_set()
+                    or (step_interrupt.is_set() and had_real_action)
                     or self._paused
                 ):
                     continue
@@ -1401,14 +1453,31 @@ class OrchestratorEngine:
                         )
 
                 effective_risk = _max_risk(act.risk, self._executor.classify_risk(act))
+                allow_all_risky = bool(self._config.safety.allow_all_risky_actions)
                 if (
                     self._verifier_demanded_confirm
+                    and not allow_all_risky
                     and not act.is_annotation
                     and act.op not in ("wait", "ask_user", "done", "move")
                 ):
                     effective_risk = "destructive"
 
-                if effective_risk == "destructive" and self._config.safety.confirm_destructive:
+                if effective_risk == "destructive" and allow_all_risky:
+                    self._verifier_demanded_confirm = False
+                    self._record_and_emit(
+                        TraceEvent.create(
+                            epoch_id=epoch_id,
+                            step_id=step_id,
+                            kind="safety_gate",
+                            summary=f"全权限模式已放行高危操作: {act.op}",
+                            payload={
+                                "action": act.to_dict(),
+                                "approved": True,
+                                "allow_all_risky_actions": True,
+                            },
+                        )
+                    )
+                elif effective_risk == "destructive" and self._config.safety.confirm_destructive:
                     reason = act.label or f"高危操作: {act.op} {act.params}"
                     approved = await self._await_user_confirmation(
                         epoch_id=epoch_id,
@@ -1443,7 +1512,7 @@ class OrchestratorEngine:
                     epoch_id != self._current_epoch
                     or cancel_event.is_set()
                     or self._abort_flag.is_set()
-                    or step_interrupt.is_set()
+                    or self._paused
                 ):
                     continue
 
@@ -1777,28 +1846,62 @@ class OrchestratorEngine:
                     force=True,
                 )
         elif verdict.status == "need_confirm":
-            self._verifier_demanded_confirm = True
             reason = verdict.risk_reason or "后台校验要求用户确认后续操作"
-            self._record_and_emit(
-                TraceEvent.create(
-                    epoch_id=epoch_id,
-                    step_id=step_id,
-                    kind="supervisor_sync",
-                    summary=f"升级为需确认模式: {reason}",
-                    payload={"status": "need_confirm", "reason": reason},
+            if self._config.safety.allow_all_risky_actions:
+                self._record_and_emit(
+                    TraceEvent.create(
+                        epoch_id=epoch_id,
+                        step_id=step_id,
+                        kind="supervisor_sync",
+                        summary=f"已开启允许全部风险操作，跳过确认升级: {reason}",
+                        payload={
+                            "status": "need_confirm",
+                            "reason": reason,
+                            "bypassed_by_allow_all_risky": True,
+                        },
+                    )
                 )
-            )
-            self._bus.publish(WarningBannerEvent(message=reason, severity="warning"))
-            if self._config.tts.speak_verifier_updates:
-                self._schedule_tts(
-                    f"请注意确认：{reason}",
-                    epoch_id=epoch_id,
-                    step_id=step_id,
-                    priority="urgent",
-                    cancel_current=True,
-                    record_for_context=True,
-                    force=True,
+            else:
+                self._verifier_demanded_confirm = True
+                self._record_and_emit(
+                    TraceEvent.create(
+                        epoch_id=epoch_id,
+                        step_id=step_id,
+                        kind="supervisor_sync",
+                        summary=f"升级为需确认模式: {reason}",
+                        payload={"status": "need_confirm", "reason": reason},
+                    )
                 )
+                self._bus.publish(WarningBannerEvent(message=reason, severity="warning"))
+                if self._config.tts.speak_verifier_updates:
+                    self._schedule_tts(
+                        f"请注意确认：{reason}",
+                        epoch_id=epoch_id,
+                        step_id=step_id,
+                        priority="urgent",
+                        cancel_current=True,
+                        record_for_context=True,
+                        force=True,
+                    )
+
+    def _format_windows_context(self) -> str:
+        """Query visible top-level desktop windows (read-only, <2ms) for Fast-Track focus_window."""
+        if self._window_list_provider is None:
+            return ""
+        try:
+            fg_title, open_titles = self._window_list_provider()
+        except Exception:
+            return ""
+        fg = str(fg_title or "").strip()[:60]
+        cleaned_open = [str(t).strip()[:50] for t in open_titles if str(t).strip()][:8]
+        if not fg and not cleaned_open:
+            return ""
+        parts: list[str] = []
+        if fg:
+            parts.append(f'fg="{fg}"')
+        if cleaned_open:
+            parts.append("open: " + ", ".join(cleaned_open))
+        return "\n[Windows: " + " | ".join(parts) + "]"
 
     def _drain_supervisor_notes(self) -> str | None:
         if not self._pending_supervisor_notes:
@@ -2024,10 +2127,11 @@ class OrchestratorEngine:
                 )
             )
 
-        # 2. Read-only primary screen capture + encode
+        # 2. Read-only primary screen capture + encode + hardware display geometry
         t0 = time.perf_counter()
         try:
             spec = self._vision.get_monitor_spec()
+            geom = await asyncio.to_thread(probe_display_geometry)
             encoded, _ = await asyncio.to_thread(self._vision.capture_single)
             tot_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             checks.append(
@@ -2036,6 +2140,7 @@ class OrchestratorEngine:
                     ok=len(encoded.jpeg_bytes) > 0,
                     latency_ms=tot_ms,
                     detail=(
+                        f"{geom.summary_text()} | "
                         f"screen={spec.width}x{spec.height}@{spec.dpi_scale:.2f}x, "
                         f"encoded={encoded.width}x{encoded.height} ({encoded.size_kb:.1f}KB, "
                         f"cap={encoded.capture_ms:.1f}ms, enc={encoded.encode_ms:.1f}ms)"

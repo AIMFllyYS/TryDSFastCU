@@ -960,6 +960,37 @@ QMenu::separator {{
     margin: 4px 8px;
 }}
 
+QMenu#iosGlassMenu {{
+    background-color: {t.bg_elevated};
+    color: {t.text_primary};
+    border: 1px solid {t.border_strong};
+    border-radius: 14px;
+    padding: 6px;
+}}
+
+QMenu#iosGlassMenu::item {{
+    padding: 8px 14px;
+    border-radius: 9px;
+    font-weight: 500;
+}}
+
+QMenu#iosGlassMenu::item:checked {{
+    color: {t.accent_primary};
+    font-weight: 700;
+    background-color: {rgba_str(t.accent_primary, 0.08 if not t.is_dark else 0.14)};
+}}
+
+QMenu#iosGlassMenu::item:selected {{
+    background-color: {t.accent_primary_soft};
+    color: {t.accent_primary};
+}}
+
+QMenu#iosGlassMenu::indicator {{
+    width: 0px;
+    height: 0px;
+    image: none;
+}}
+
 QToolTip {{
     background-color: {t.bg_elevated};
     color: {t.text_primary};

@@ -569,3 +569,81 @@ def test_phase4_themes_thinking_and_tts_contracts(tmp_path: Path) -> None:
     assert len(seen_tts) == 1 and seen_tts[0].speaking is True
 
 
+def test_v020_display_geometry_coordinate_mapper_and_allow_all_risky(tmp_path: Path) -> None:
+    from try_ds_fast_cu.core.display import (
+        MOUSEEVENTF_VIRTUALDESK,
+        CoordinateMapper,
+        DisplayGeometry,
+    )
+
+    # 1. Special 16:10 2560x1600 @ 150% DPI display geometry + taskbar detection
+    geom = DisplayGeometry(
+        width=2560,
+        height=1600,
+        dpi_scale=1.5,
+        dpi_x=144,
+        dpi_y=144,
+        work_area=(0, 0, 2560, 1528),
+        refresh_hz=240,
+    )
+    assert geom.aspect_ratio_label == "16:10"
+    assert geom.logical_width == 1707
+    assert geom.logical_height == 1067
+    assert geom.taskbar_edge == "bottom"
+    assert geom.taskbar_px == 72
+    assert geom.needs_virtual_desk_flag is False
+    summary = geom.summary_text()
+    assert "2560×1600 (16:10)" in summary
+    assert "150% DPI (144)" in summary
+    assert "240Hz" in summary
+
+    mapper = CoordinateMapper(geom)
+    # Round-trip accuracy on 2560x1600 across corners & center
+    for nx, ny in ((0, 0), (500, 500), (667, 917), (1000, 1000)):
+        px, py = mapper.norm_to_phys(nx, ny)
+        rnx, rny = mapper.phys_to_norm(px, py)
+        assert abs(rnx - nx) <= 1
+        assert abs(rny - ny) <= 1
+        ax, ay, flags = mapper.phys_to_sendinput_abs(px, py)
+        assert 0 <= ax <= 65535 and 0 <= ay <= 65535
+        assert flags == 0
+
+    # Multi-monitor negative-origin virtual desktop automatically enables MOUSEEVENTF_VIRTUALDESK
+    dual_geom = DisplayGeometry(
+        width=2560,
+        height=1600,
+        dpi_scale=1.5,
+        origin_x=0,
+        origin_y=0,
+        virtual_x=-1920,
+        virtual_y=0,
+        virtual_width=4480,
+        virtual_height=1600,
+        monitor_count=2,
+    )
+    assert dual_geom.needs_virtual_desk_flag is True
+    dual_mapper = CoordinateMapper(dual_geom)
+    ax_d, ay_d, flags_d = dual_mapper.phys_to_sendinput_abs(0, 0)
+    assert flags_d == MOUSEEVENTF_VIRTUALDESK
+    # x=0 in [-1920..2559] should map to ~1920 / 4479 * 65535 ≈ 28093
+    assert 28000 <= ax_d <= 28200
+    assert ay_d == 0
+
+    # 2. SafetyConfig allow_all_risky_actions syncs confirm_destructive=False & round-trips JSON
+    cfg = AppConfig()
+    assert cfg.safety.allow_all_risky_actions is False
+    assert cfg.safety.confirm_destructive is True
+
+    cfg.safety.allow_all_risky_actions = True
+    validated = AppConfig.model_validate(cfg.model_dump())
+    assert validated.safety.allow_all_risky_actions is True
+    assert validated.safety.confirm_destructive is False
+
+    cfg_path = tmp_path / "risky_cfg.json"
+    save_app_config(validated, cfg_path)
+    reloaded = load_app_config(cfg_path)
+    assert reloaded.safety.allow_all_risky_actions is True
+    assert reloaded.safety.confirm_destructive is False
+
+
+

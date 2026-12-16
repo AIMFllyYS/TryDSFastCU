@@ -688,6 +688,7 @@ class TtsService:
         self._play_lock: asyncio.Lock | None = None
         self._play_lock_loop: asyncio.AbstractEventLoop | None = None
         self._gen: int = 0
+        self._queued_gen: int = 0
         self._active_cancel: threading.Event | None = None
         self._active_player: _InterruptiblePcmPlayer | None = None
         self._active_stream_task: asyncio.Task[Any] | None = None
@@ -749,6 +750,7 @@ class TtsService:
         """Abort any active HTTP TTS stream and PortAudio playback in `<15 ms`."""
         with self._state_lock:
             self._gen += 1
+            self._queued_gen += 1
             cancel_ev = self._active_cancel
             player = self._active_player
             stream_task = self._active_stream_task
@@ -805,7 +807,9 @@ class TtsService:
         if preempt:
             with self._state_lock:
                 self._gen += 1
+                self._queued_gen += 1
                 my_gen = self._gen
+                my_ticket = self._queued_gen
                 prev_cancel = self._active_cancel
                 prev_player = self._active_player
                 prev_task = self._active_stream_task
@@ -821,12 +825,15 @@ class TtsService:
                     pass
         else:
             with self._state_lock:
+                self._queued_gen += 1
                 my_gen = self._gen
+                my_ticket = self._queued_gen
 
         play_lock = self._get_play_lock()
         async with play_lock:
             with self._state_lock:
-                if my_gen != self._gen or not self._config.enabled:
+                # Latest-wins queue: drop stale queued utterances superseded while waiting on play_lock
+                if my_gen != self._gen or my_ticket != self._queued_gen or not self._config.enabled:
                     return TtsResult(ok=False, text=cleaned, interrupted=True)
                 cancel_event = threading.Event()
                 self._active_cancel = cancel_event

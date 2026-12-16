@@ -97,7 +97,15 @@ class SafetyConfig(BaseModel):
     enable_mouse_yield: bool = True
     mouse_yield_threshold_px: int = Field(default=160, ge=15, le=500)
     confirm_destructive: bool = True
+    allow_all_risky_actions: bool = False
     dry_run: bool = False
+
+    @model_validator(mode="after")
+    def _sync_risky_action_policy(self) -> SafetyConfig:
+        # When allow_all_risky_actions is explicitly enabled, skip all destructive confirmation gates.
+        if self.allow_all_risky_actions:
+            self.confirm_destructive = False
+        return self
 
     @field_validator("emergency_hotkey", "secondary_hotkey", "toggle_stream_hotkey")
     @classmethod

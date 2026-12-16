@@ -1654,5 +1654,130 @@ async def test_phase5_verifier_clean_correction_tts_aborted_log_and_mouse_yield_
     await engine.stop_streaming_mode()
 
 
+async def test_v020_allow_all_risky_fuzzy_confirm_step_interrupt_and_window_context(
+    tmp_path: Path,
+) -> None:
+    from try_ds_fast_cu.orchestrator.engine import _match_confirm_or_cancel
+
+    # 1. Natural spoken Chinese confirm / cancel phrase matching
+    assert _match_confirm_or_cancel("确认") is True
+    assert _match_confirm_or_cancel("哎呀，确认执行啊！我这个应该调一下权限。") is True
+    assert _match_confirm_or_cancel("别执行，取消吧") is False
+    assert _match_confirm_or_cancel("帮我打开记事本") is None
+
+    # 2. allow_all_risky_actions=True bypasses destructive & Verifier need_confirm gates
+    confirm_events: list[ConfirmRequestEvent] = []
+
+    async def risky_fast_handler(
+        *,
+        messages: list[dict[str, Any]],
+        epoch_id: int,
+        step_id: int,
+        on_action_ready: Callable[[ActionSpec], Awaitable[None]] | None,
+        cancel_event: asyncio.Event | None,
+    ) -> FastTrackResponse:
+        act = ActionSpec(
+            op="hotkey",
+            params={"keys": ["shift", "delete"]},
+            risk="destructive",
+            label="彻底删除临时文件",
+        )
+        assert on_action_ready is not None
+        await on_action_ready(act)
+        return FastTrackResponse(
+            epoch_id=epoch_id,
+            step_id=step_id,
+            actions=[act],
+            say="已直接删除",
+            done=True,
+            raw_text="{}",
+        )
+
+    async def need_confirm_verifier(**kwargs: Any) -> VerifierVerdict:
+        return VerifierVerdict(
+            epoch_id=kwargs["epoch_id"],
+            step_id=kwargs["step_id"],
+            status="need_confirm",
+            safety_level="destructive",
+            risk_reason="高危删除",
+            raw_text='{"status":"need_confirm"}',
+        )
+
+    engine, deps = _make_engine(
+        tmp_path / "risky_on",
+        llm=FakeLlmClient(fast_handler=risky_fast_handler, verifier_handler=need_confirm_verifier),
+    )
+    deps["config"].safety.allow_all_risky_actions = True
+    deps["config"].safety.confirm_destructive = False
+    engine._window_list_provider = lambda: ("微信", ["微信", "Visual Studio Code", "Edge"])
+    deps["bus"].subscribe(ConfirmRequestEvent, confirm_events.append)
+
+    await engine.submit_text_intent("彻底删掉这个临时文件")
+    await engine.wait_for_idle(timeout=3.0)
+
+    # Zero confirm popup, action executed immediately, AND [Windows: ...] injected into both contexts!
+    assert len(confirm_events) == 0
+    assert [a.op for a, _ in deps["executor"].executed] == ["hotkey"]
+    assert '[Windows: fg="微信" | open: 微信, Visual Studio Code, Edge]' in deps["fast_ctx"].user_turns[0]["text"]
+    assert '[Windows: fg="微信" | open: 微信, Visual Studio Code, Edge]' in deps["verifier_ctx"].user_turns[0]["text"]
+
+    # 3. Confirmed click MUST still execute even if Verifier emits `correct` (step_interrupt) while waiting!
+    got_confirm = asyncio.Event()
+    verifier_fired = asyncio.Event()
+
+    async def confirm_fast_handler(
+        *,
+        messages: list[dict[str, Any]],
+        epoch_id: int,
+        step_id: int,
+        on_action_ready: Callable[[ActionSpec], Awaitable[None]] | None,
+        cancel_event: asyncio.Event | None,
+    ) -> FastTrackResponse:
+        if step_id == 1:
+            act = ActionSpec(
+                op="click",
+                params={"x": 667, "y": 917},
+                risk="destructive",
+                label="点击发送按钮",
+            )
+            assert on_action_ready is not None
+            await on_action_ready(act)
+            return FastTrackResponse(epoch_id=epoch_id, step_id=1, actions=[act], done=True, raw_text="{}")
+        return FastTrackResponse(epoch_id=epoch_id, step_id=step_id, actions=[], done=True, raw_text="{}")
+
+    async def interrupt_verifier(**kwargs: Any) -> VerifierVerdict:
+        if kwargs["step_id"] == 1:
+            await asyncio.wait_for(got_confirm.wait(), timeout=2.0)
+            verifier_fired.set()
+            return VerifierVerdict(
+                epoch_id=kwargs["epoch_id"],
+                step_id=1,
+                status="correct",
+                correction_instruction="发送后请确认消息已发出",
+                raw_text='{"status":"correct"}',
+            )
+        return VerifierVerdict(epoch_id=kwargs["epoch_id"], step_id=kwargs["step_id"], status="approve", raw_text="{}")
+
+    engine2, deps2 = _make_engine(
+        tmp_path / "confirm_interrupt",
+        llm=FakeLlmClient(fast_handler=confirm_fast_handler, verifier_handler=interrupt_verifier),
+    )
+    deps2["bus"].subscribe(ConfirmRequestEvent, lambda _ev: got_confirm.set())
+
+    await engine2.submit_text_intent("点击发送")
+    await asyncio.wait_for(got_confirm.wait(), timeout=1.0)
+    await asyncio.wait_for(verifier_fired.wait(), timeout=1.0)
+    await asyncio.sleep(0.02)  # Ensure Verifier already set step_interrupt while user is confirming!
+
+    # User speaks natural Chinese confirmation!
+    engine2._asr = FakeAsrClient(responses=["哎呀，确认执行啊！"])
+    await engine2.handle_final_audio(b"\x01\x00" * 3200, duration_s=0.1)
+    await engine2.wait_for_idle(timeout=3.0)
+
+    # The confirmed click MUST NOT have been dropped by step_interrupt!
+    assert [a.label for a, _ in deps2["executor"].executed] == ["点击发送按钮"]
+
+
+
 
 

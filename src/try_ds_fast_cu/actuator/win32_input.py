@@ -14,6 +14,7 @@ import threading
 import time
 from collections.abc import Sequence
 
+from ..core.display import CoordinateMapper, DisplayGeometry, probe_display_geometry
 from ..core.models import MonitorSpec
 
 # --- Win32 Input Constants ---
@@ -109,6 +110,8 @@ if sys.platform == "win32":
     _user32.MapVirtualKeyW.restype = wt.UINT
     _user32.GetCursorPos.argtypes = [ctypes.POINTER(wt.POINT)]
     _user32.GetCursorPos.restype = wt.BOOL
+    _user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
+    _user32.SetCursorPos.restype = wt.BOOL
 else:
     _user32 = None  # type: ignore[assignment]
 
@@ -307,26 +310,37 @@ def vk_to_scancode(vk: int) -> int:
     return int(_user32.MapVirtualKeyW(int(vk), MAPVK_VK_TO_VSC))
 
 
-def norm_to_phys(nx: int | float, ny: int | float, spec: MonitorSpec) -> tuple[int, int]:
+def _mapper_for_spec(spec: MonitorSpec | DisplayGeometry) -> CoordinateMapper:
+    if isinstance(spec, DisplayGeometry):
+        return CoordinateMapper(spec)
+    return CoordinateMapper.from_monitor_spec(spec)
+
+
+def norm_to_phys(nx: int | float, ny: int | float, spec: MonitorSpec | DisplayGeometry) -> tuple[int, int]:
     """Convert normalized `[0, 1000]` coordinates to exact physical monitor pixels `(width - 1, height - 1)`."""
-    clamped_x = max(0.0, min(1000.0, float(nx)))
-    clamped_y = max(0.0, min(1000.0, float(ny)))
-    max_x = max(0, int(spec.width) - 1)
-    max_y = max(0, int(spec.height) - 1)
-    px = int(spec.origin_x) + int(round(clamped_x * max_x / 1000.0))
-    py = int(spec.origin_y) + int(round(clamped_y * max_y / 1000.0))
-    return px, py
+    return _mapper_for_spec(spec).norm_to_phys(nx, ny)
 
 
-def phys_to_abs(px: int, py: int, spec: MonitorSpec) -> tuple[int, int]:
+def phys_to_abs(px: int, py: int, spec: MonitorSpec | DisplayGeometry) -> tuple[int, int]:
     """Convert physical pixels to Win32 `MOUSEEVENTF_ABSOLUTE` `[0, 65535]` units with 0px round-trip error."""
-    max_x = max(1, int(spec.width) - 1)
-    max_y = max(1, int(spec.height) - 1)
-    rel_x = max(0, min(max_x, int(px) - int(spec.origin_x)))
-    rel_y = max(0, min(max_y, int(py) - int(spec.origin_y)))
-    ax = int(round(rel_x * 65535.0 / max_x))
-    ay = int(round(rel_y * 65535.0 / max_y))
-    return max(0, min(65535, ax)), max(0, min(65535, ay))
+    ax, ay, _flags = _mapper_for_spec(spec).phys_to_sendinput_abs(px, py)
+    return ax, ay
+
+
+def phys_to_abs_with_flags(px: int, py: int, spec: MonitorSpec | DisplayGeometry) -> tuple[int, int, int]:
+    """Convert physical pixels to `(ax, ay, extra_flags)` using unified `DisplayGeometry` (virtual desk aware)."""
+    return _mapper_for_spec(spec).phys_to_sendinput_abs(px, py)
+
+
+def verify_and_snap_cursor(target_px: int, target_py: int, *, dry_run: bool = False, tolerance_px: int = 2) -> None:
+    """Verify cursor landed within `tolerance_px` of `(target_px, target_py)`; snap via `SetCursorPos` if off."""
+    if dry_run or sys.platform != "win32" or _user32 is None:
+        return
+    cur = get_cursor_phys()
+    if cur is None:
+        return
+    if abs(cur[0] - target_px) > tolerance_px or abs(cur[1] - target_py) > tolerance_px:
+        _user32.SetCursorPos(int(target_px), int(target_py))
 
 
 def get_cursor_phys() -> tuple[int, int] | None:
@@ -517,13 +531,22 @@ def move_smooth(
     pts = compute_glide_points(start_px, start_py, target_px, target_py, steps=max(1, steps))
     step_delay_s = max(0.0, float(duration_ms)) / 1000.0 / len(pts)
 
+    # Prefer live hardware geometry when single-monitor spec matches primary monitor
+    geom = spec if isinstance(spec, DisplayGeometry) else None
+    if geom is None and sys.platform == "win32" and not dry_run:
+        live_geom = probe_display_geometry()
+        if live_geom.width == spec.width and live_geom.height == spec.height:
+            geom = live_geom
+    mapper = CoordinateMapper(geom) if geom is not None else CoordinateMapper.from_monitor_spec(spec)
+
     for idx, (px, py) in enumerate(pts):
         _check_abort(abort_flag)
-        ax, ay = phys_to_abs(px, py, spec)
-        _send_inputs([build_mouse_abs_input(ax, ay)], dry_run=dry_run)
+        ax, ay, extra_flags = mapper.phys_to_sendinput_abs(px, py)
+        _send_inputs([build_mouse_abs_input(ax, ay, extra_flags=extra_flags)], dry_run=dry_run)
         if idx < len(pts) - 1:
             _sleep_interruptible(step_delay_s, abort_flag, dry_run=dry_run)
 
+    verify_and_snap_cursor(target_px, target_py, dry_run=dry_run)
     return target_px, target_py
 
 

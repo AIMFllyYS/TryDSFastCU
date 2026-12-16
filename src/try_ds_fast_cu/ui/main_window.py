@@ -37,7 +37,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QScrollArea,
-    QSlider,
     QStackedWidget,
     QSystemTrayIcon,
     QVBoxLayout,
@@ -50,6 +49,7 @@ from ..core.config import (
     save_api_key_to_dotenv,
     save_app_config,
 )
+from ..core.display import DisplayGeometry, probe_display_geometry
 from ..core.events import (
     AudioLevelEvent,
     EventBus,
@@ -93,7 +93,10 @@ from .widgets import (
     GlassComboBox,
     GlassSpinBox,
     GlassVolumeBar,
+    IosGlassSelect,
+    IosSegmentedMenu,
     IosToggleSwitch,
+    NoWheelSlider,
     StatusPillChip,
     ThemeSwatchCard,
 )
@@ -228,6 +231,7 @@ class MainWindow(QMainWindow):
     dry_run_changed = Signal(bool)
     tts_enabled_changed = Signal(bool)
     theme_changed = Signal(object)  # ThemeId
+    display_geometry_refreshed = Signal(object)  # DisplayGeometry
     streaming_state_changed = Signal(bool)
     diagnostics_completed = Signal(object)  # DiagnosticsReport
     quit_requested = Signal()
@@ -246,6 +250,7 @@ class MainWindow(QMainWindow):
         overlay: AnnotationOverlay | None = None,
         trace_inspector: TraceInspectorWindow | None = None,
         audio_devices_provider: Callable[[], list[dict[str, Any]]] | None = None,
+        display_geometry_provider: Callable[[], DisplayGeometry] | None = None,
         is_elevated_provider: Callable[[], bool] | None = None,
         open_dir_fn: Callable[[Path], bool] | None = None,
         relaunch_as_admin_fn: Callable[[], bool] | None = None,
@@ -260,6 +265,7 @@ class MainWindow(QMainWindow):
         self._event_bus = event_bus
         self._orchestrator = orchestrator
         self._audio_devices_provider = audio_devices_provider
+        self._display_geometry_provider = display_geometry_provider or probe_display_geometry
         self._is_elevated_provider = is_elevated_provider
         self._open_dir_fn = open_dir_fn or open_directory_in_explorer
         self._relaunch_as_admin_fn = relaunch_as_admin_fn or relaunch_as_admin
@@ -300,11 +306,12 @@ class MainWindow(QMainWindow):
         self._last_report: DiagnosticsReport | None = None
         self._is_elevated: bool = self._detect_elevated()
         _, self._is_portable_mode = self._detect_storage_mode()
+        self._display_geometry: DisplayGeometry = self._probe_display_safe()
         self._mic_available: bool = False
         self._tray_icon: QSystemTrayIcon | None = None
         self._toggle_widgets: list[IosToggleSwitch] = []
         self._status_chips: list[StatusPillChip] = []
-        self._themed_inputs: list[GlassComboBox | GlassSpinBox] = []
+        self._themed_inputs: list[IosGlassSelect | GlassComboBox | GlassSpinBox] = []
         self._theme_swatches: dict[ThemeId, ThemeSwatchCard] = {}
 
         self.setWindowTitle(WINDOW_TITLE)
@@ -353,6 +360,17 @@ class MainWindow(QMainWindow):
             return resolve_writable_base_dir()
         except Exception:
             return (get_app_base_dir(), True)
+
+    def _probe_display_safe(self) -> DisplayGeometry:
+        try:
+            return self._display_geometry_provider()
+        except Exception:
+            logger.debug("Display geometry probe failed; using default 1920x1080", exc_info=True)
+            return DisplayGeometry(width=1920, height=1080, dpi_scale=1.0, refresh_hz=60)
+
+    @property
+    def display_geometry(self) -> DisplayGeometry:
+        return self._display_geometry
 
     def _effective_dotenv_path(self) -> Path:
         if self._env_path is not None:
@@ -438,6 +456,8 @@ class MainWindow(QMainWindow):
             swatch.blockSignals(False)
         if hasattr(self, "settings_mic_meter"):
             self.settings_mic_meter.apply_theme_tokens(t)
+        if hasattr(self, "settings_category_menu"):
+            self.settings_category_menu.apply_theme_tokens(t)
         self._apply_onboarding_banner_style(t)
         for card in getattr(self, "diag_cards", {}).values():
             card.apply_theme_tokens(t)
@@ -502,10 +522,13 @@ class MainWindow(QMainWindow):
         self._status_chips.append(chip)
         return chip
 
-    def _make_combo(self, parent: QWidget) -> GlassComboBox:
-        cb = GlassComboBox(parent, tokens=self._tokens)
-        self._themed_inputs.append(cb)
-        return cb
+    def _make_select(self, parent: QWidget) -> IosGlassSelect:
+        sel = IosGlassSelect(parent, tokens=self._tokens)
+        self._themed_inputs.append(sel)
+        return sel
+
+    def _make_combo(self, parent: QWidget) -> IosGlassSelect:
+        return self._make_select(parent)
 
     def _make_spin(self, parent: QWidget) -> GlassSpinBox:
         sp = GlassSpinBox(parent, tokens=self._tokens)
@@ -556,6 +579,9 @@ class MainWindow(QMainWindow):
         self.tts_status_chip = self._make_chip("TTS 播报 ✓", "listening", header_frame)
         self.privilege_chip = self._make_chip("权限: 普通", "idle", header_frame)
         self.storage_mode_chip = self._make_chip("模式: 便携", "active", header_frame)
+        self.risky_mode_chip = self._make_chip("全权限放行", "warn", header_frame)
+        self.risky_mode_chip.setToolTip("已开启「允许全部风险操作」，所有高危指令将直接执行不弹窗")
+        self.risky_mode_chip.setVisible(bool(self._config.safety.allow_all_risky_actions))
 
         for chip in (
             self.api_key_chip,
@@ -563,6 +589,7 @@ class MainWindow(QMainWindow):
             self.tts_status_chip,
             self.privilege_chip,
             self.storage_mode_chip,
+            self.risky_mode_chip,
         ):
             chips_row.addWidget(chip)
         chips_row.addStretch(1)
@@ -658,21 +685,67 @@ class MainWindow(QMainWindow):
 
         outer.addLayout(body, 1)
 
+    def _wrap_category_scroll(self, content: QWidget, parent: QWidget) -> QScrollArea:
+        scroll = QScrollArea(parent)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(content)
+        return scroll
+
+    def select_settings_category(self, index: int) -> None:
+        """Switch the native clickable Settings category menu without scrolling."""
+        if not hasattr(self, "settings_category_stack"):
+            return
+        idx = max(0, min(self.settings_category_stack.count() - 1, int(index)))
+        self.settings_category_stack.setCurrentIndex(idx)
+        self.settings_category_menu.blockSignals(True)
+        self.settings_category_menu.set_current_index(idx)
+        self.settings_category_menu.blockSignals(False)
+
+    def refresh_display_hardware(self) -> DisplayGeometry:
+        """Re-probe live monitor hardware & DPI geometry and update UI + runtime."""
+        geom = self._probe_display_safe()
+        self._display_geometry = geom
+        if hasattr(self, "display_hw_summary_lbl"):
+            self.display_hw_summary_lbl.setText(geom.summary_text())
+        if hasattr(self, "display_formula_lbl"):
+            vdesk = "虚拟桌面模式 (VIRTUALDESK)" if geom.needs_virtual_desk_flag else "主屏直映模式"
+            self.display_formula_lbl.setText(
+                f"统一换算公式: [0..1000] → 物理 ({geom.origin_x}+{geom.width - 1}×x/1000, "
+                f"{geom.origin_y}+{geom.height - 1}×y/1000) → SendInput [0..65535] ({vdesk}) + 落点 0px 校验"
+            )
+        if hasattr(self, "settings_status_lbl"):
+            self.settings_status_lbl.setText(f"已刷新屏幕硬件参数: {geom.summary_text()}")
+        self.display_geometry_refreshed.emit(geom)
+        return geom
+
+    def _on_allow_all_risky_toggled(self, enabled: bool) -> None:
+        flag = bool(enabled)
+        if hasattr(self, "confirm_destructive_cb"):
+            self.confirm_destructive_cb.blockSignals(True)
+            if flag:
+                self.confirm_destructive_cb.setChecked(False)
+                self.confirm_destructive_cb.setEnabled(False)
+            else:
+                self.confirm_destructive_cb.setEnabled(True)
+                self.confirm_destructive_cb.setChecked(True)
+            self.confirm_destructive_cb.blockSignals(False)
+        if hasattr(self, "risky_mode_chip"):
+            self.risky_mode_chip.setVisible(flag)
+
     def _build_settings_page(self) -> QWidget:
         wrapper = QWidget(self)
         outer = QVBoxLayout(wrapper)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        scroll = QScrollArea(wrapper)
-        scroll.setWidgetResizable(True)
-        content = QWidget(scroll)
-        lay = QVBoxLayout(content)
-        lay.setContentsMargins(22, 18, 22, 20)
-        lay.setSpacing(14)
+        # Pinned top container: Onboarding Banner (if no key) + Native Clickable Category Menu
+        top_box = QWidget(wrapper)
+        top_lay = QVBoxLayout(top_box)
+        top_lay.setContentsMargins(22, 14, 22, 8)
+        top_lay.setSpacing(10)
 
         # --- First-Run Portable Onboarding Banner (auto-hides once API Key is saved) ---
-        self.onboarding_banner = QFrame(content)
+        self.onboarding_banner = QFrame(top_box)
         self.onboarding_banner.setObjectName("onboardingBanner")
         ob_lay = QHBoxLayout(self.onboarding_banner)
         ob_lay.setContentsMargins(16, 12, 16, 12)
@@ -693,13 +766,33 @@ class MainWindow(QMainWindow):
         ob_lay.addWidget(self.onboarding_focus_key_btn)
 
         self._apply_onboarding_banner_style(self._tokens)
-        lay.addWidget(self.onboarding_banner)
+        top_lay.addWidget(self.onboarding_banner)
 
-        # --- Card 1: 🎨 外观主题与玻璃拟态 (Live 4-Theme Swatch Picker) ---
+        # --- Native Clickable iOS Segmented Category Menu (No Mouse-Wheel Switching, Zero Scroll!) ---
+        self.settings_category_menu = IosSegmentedMenu(top_box, tokens=self._tokens)
+        self.settings_category_menu.add_item("🎨 外观与引擎", tooltip="主题外观、毛玻璃与 DeepSeek API 引擎")
+        self.settings_category_menu.add_item("🔊 思考与TTS", tooltip="AI 实时思考浮窗与并发语音播报 (TTS)")
+        self.settings_category_menu.add_item("🎙 麦克风输入", tooltip="麦克风设备、实时音量监控与 VAD 断句")
+        self.settings_category_menu.add_item("👁 视觉与屏幕", tooltip="硬件屏幕分辨率校准、DPI 换算与拼图策略")
+        self.settings_category_menu.add_item("🛡 安全与权限", tooltip="允许全部风险操作、热键与防截屏隐私隔离")
+        top_lay.addWidget(self.settings_category_menu)
+        outer.addWidget(top_box)
+
+        self.settings_category_stack = QStackedWidget(wrapper)
+        self.settings_category_menu.currentIndexChanged.connect(self.settings_category_stack.setCurrentIndex)
+
+        # ==============================================================
+        # Category 0: 🎨 外观与引擎
+        # ==============================================================
+        cat0 = QWidget(wrapper)
+        lay0 = QVBoxLayout(cat0)
+        lay0.setContentsMargins(22, 8, 22, 16)
+        lay0.setSpacing(14)
+
         theme_card = GlassCard(
             "🎨 外观主题与玻璃拟态",
             "点击色卡即可实时切换全局 4 套高对比度玻璃拟态主题，所有浮窗即时同步。",
-            content,
+            cat0,
         )
         swatch_row = QHBoxLayout()
         swatch_row.setSpacing(10)
@@ -717,12 +810,11 @@ class MainWindow(QMainWindow):
         )
         self.enable_acrylic_cb.toggled.connect(self._on_acrylic_toggled)
         theme_card.body_layout.addWidget(self.enable_acrylic_cb)
-        lay.addWidget(theme_card)
+        lay0.addWidget(theme_card)
 
-        # --- Card 2: DeepSeek 双轨引擎 ---
         engine_card = GlassCard(
             "⚡ DeepSeek 双轨引擎（凭据安全隔离 · 仅写入本地 .env）",
-            parent=content,
+            parent=cat0,
         )
         key_row = QHBoxLayout()
         key_row.setSpacing(8)
@@ -770,18 +862,27 @@ class MainWindow(QMainWindow):
         )
         engine_form.addRow("Fast-Track 模型:", self.fast_model_edit)
 
-        self.verifier_effort_combo = self._make_combo(engine_card)
+        self.verifier_effort_combo = self._make_select(engine_card)
         self.verifier_effort_combo.addItem("low — 低思考极速校验 (2.7~4.0s 推荐)", "low")
         self.verifier_effort_combo.addItem("medium — 中等思考深度校验", "medium")
         engine_form.addRow("后台 Verifier 思考强度:", self.verifier_effort_combo)
         engine_card.body_layout.addLayout(engine_form)
-        lay.addWidget(engine_card)
+        lay0.addWidget(engine_card)
+        lay0.addStretch(1)
+        self.settings_category_stack.addWidget(self._wrap_category_scroll(cat0, wrapper))
 
-        # --- Card 3: 🧠 AI 思考浮窗 & 🔊 并发语音同步 (TTS) ---
+        # ==============================================================
+        # Category 1: 🧠 思考与语音
+        # ==============================================================
+        cat1 = QWidget(wrapper)
+        lay1 = QVBoxLayout(cat1)
+        lay1.setContentsMargins(22, 8, 22, 16)
+        lay1.setSpacing(14)
+
         ai_voice_card = GlassCard(
             "🧠 AI 实时思考浮窗 & 🔊 并发语音同步 (TTS)",
-            "流式模式实时呈现精炼思路卡片，并与动作执行并发播报自然语音进展。",
-            content,
+            "流式模式实时呈现精炼思路卡片，并与动作执行并发播报自然语音进展（点击下方菜单切换，滚轮绝不误改）。",
+            cat1,
         )
         self.show_thinking_hud_cb = self._make_toggle(
             "显示屏幕 AI 实时思考玻璃浮窗（点击穿透 + 防截屏隐身）",
@@ -793,7 +894,7 @@ class MainWindow(QMainWindow):
         hud_tts_form.setSpacing(10)
         hud_tts_form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
-        self.thinking_hud_pos_combo = self._make_combo(ai_voice_card)
+        self.thinking_hud_pos_combo = self._make_select(ai_voice_card)
         for pos_val, pos_label in HUD_POSITION_OPTIONS:
             self.thinking_hud_pos_combo.addItem(pos_label, pos_val)
         hud_tts_form.addRow("思考浮窗位置:", self.thinking_hud_pos_combo)
@@ -804,20 +905,19 @@ class MainWindow(QMainWindow):
         )
         hud_tts_form.addRow("实时语音同步:", self.tts_enabled_cb)
 
-        self.tts_provider_combo = self._make_combo(ai_voice_card)
+        self.tts_provider_combo = self._make_select(ai_voice_card)
         for prov_val, prov_label in TTS_PROVIDER_OPTIONS:
             self.tts_provider_combo.addItem(prov_label, prov_val)
         hud_tts_form.addRow("TTS 语音引擎:", self.tts_provider_combo)
 
-        self.tts_voice_combo = self._make_combo(ai_voice_card)
-        self.tts_voice_combo.setEditable(True)
+        self.tts_voice_combo = self._make_select(ai_voice_card)
         for v_val, v_label in TTS_VOICE_PRESETS:
             self.tts_voice_combo.addItem(v_label, v_val)
         hud_tts_form.addRow("播报音色:", self.tts_voice_combo)
 
         vol_row = QHBoxLayout()
         vol_row.setSpacing(10)
-        self.tts_volume_slider = QSlider(Qt.Orientation.Horizontal, ai_voice_card)
+        self.tts_volume_slider = NoWheelSlider(Qt.Orientation.Horizontal, ai_voice_card)
         self.tts_volume_slider.setRange(0, 100)
         self.tts_volume_slider.setValue(int(round(self._config.tts.volume * 100)))
         self.tts_volume_lbl = QLabel(f"{self.tts_volume_slider.value()}%", ai_voice_card)
@@ -846,15 +946,118 @@ class MainWindow(QMainWindow):
         )
         for sw in (self.tts_speak_fast_cb, self.tts_speak_verifier_cb, self.tts_gate_vad_cb):
             ai_voice_card.body_layout.addWidget(sw)
-        lay.addWidget(ai_voice_card)
+        lay1.addWidget(ai_voice_card)
+        lay1.addStretch(1)
+        self.settings_category_stack.addWidget(self._wrap_category_scroll(cat1, wrapper))
 
-        # --- Card 4: 视觉与 1~9 拼图策略 ---
-        vision_card = GlassCard("🖼 视觉采集与 1~9 拼图策略", parent=content)
+        # ==============================================================
+        # Category 2: 🎙 麦克风输入
+        # ==============================================================
+        cat_mic = QWidget(wrapper)
+        lay_mic = QVBoxLayout(cat_mic)
+        lay_mic.setContentsMargins(22, 8, 22, 16)
+        lay_mic.setSpacing(14)
+
+        audio_card = GlassCard(
+            "🎙 语音输入与实时麦克风",
+            "自动识别物理麦克风、自适应底噪门限与软停顿实时字幕预览。",
+            cat_mic,
+        )
+        a_form = QFormLayout()
+        a_form.setSpacing(10)
+        a_form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+        self.audio_device_combo = self._make_select(audio_card)
+        self._populate_audio_devices()
+        a_form.addRow("麦克风输入设备:", self.audio_device_combo)
+
+        meter_row = QHBoxLayout()
+        meter_row.setSpacing(10)
+        self.settings_mic_meter = GlassVolumeBar(audio_card, tokens=self._tokens)
+        self.settings_mic_level_lbl = QLabel("音量 0% · 待机", audio_card)
+        self.settings_mic_level_lbl.setProperty("role", "muted")
+        self.settings_mic_level_lbl.setMinimumWidth(120)
+        meter_row.addWidget(self.settings_mic_meter, 1)
+        meter_row.addWidget(self.settings_mic_level_lbl)
+        a_form.addRow("实时音量监控:", meter_row)
+
+        self.default_input_mode_combo = self._make_select(audio_card)
+        self.default_input_mode_combo.addItem("语音流式模式 (Voice)", InputMode.VOICE.value)
+        self.default_input_mode_combo.addItem("直接文本模式 (Text)", InputMode.TEXT.value)
+        a_form.addRow("流式默认输入模式:", self.default_input_mode_combo)
+
+        self.rms_threshold_spin = self._make_spin(audio_card)
+        self.rms_threshold_spin.setRange(20, 2000)
+        self.rms_threshold_spin.setSingleStep(20)
+        self.rms_threshold_spin.setSuffix(" RMS")
+        self.rms_threshold_spin.setToolTip("人声能量最低门限（配合自适应底噪过滤环境杂音，默认 260 RMS）")
+        a_form.addRow("人声能量门限:", self.rms_threshold_spin)
+
+        self.ptt_cb = self._make_toggle(
+            "启用 Push-to-Talk 按住说话（关闭则使用全双工 VAD 自动断句）",
+            audio_card,
+        )
+        self.interim_asr_cb = self._make_toggle(
+            "启用软停顿实时字幕预览 (Interim ASR)",
+            audio_card,
+        )
+        a_form.addRow("", self.ptt_cb)
+        a_form.addRow("", self.interim_asr_cb)
+        audio_card.body_layout.addLayout(a_form)
+        lay_mic.addWidget(audio_card)
+        lay_mic.addStretch(1)
+        self.settings_category_stack.addWidget(self._wrap_category_scroll(cat_mic, wrapper))
+
+        # ==============================================================
+        # Category 2: 👁 视觉与屏幕（含硬件屏幕分辨率自动检测与坐标换算校准）
+        # ==============================================================
+        cat2 = QWidget(wrapper)
+        lay2 = QVBoxLayout(cat2)
+        lay2.setContentsMargins(22, 8, 22, 16)
+        lay2.setSpacing(14)
+
+        hw_card = GlassCard(
+            "🖥 硬件屏幕检测与统一坐标换算校准",
+            "自动识别物理分辨率、屏幕比例（如 16:10 / 16:9 / 3:2）、DPI 缩放与虚拟桌面，并同步进点击换算与 0px 落点校验。",
+            cat2,
+        )
+        hw_top_row = QHBoxLayout()
+        hw_top_row.setSpacing(10)
+        self.display_hw_summary_lbl = QLabel(self._display_geometry.summary_text(), hw_card)
+        self.display_hw_summary_lbl.setProperty("role", "kpiValue")
+        self.display_hw_summary_lbl.setStyleSheet("font-size: 13px;")
+        self.display_hw_summary_lbl.setWordWrap(True)
+        hw_top_row.addWidget(self.display_hw_summary_lbl, 1)
+
+        self.refresh_display_hw_btn = QPushButton("重新检测硬件", hw_card)
+        self.refresh_display_hw_btn.setProperty("accent", "cyan")
+        self.refresh_display_hw_btn.setToolTip("外接显示器或更改 Windows DPI 缩放后点击立即重新同步坐标公式")
+        self.refresh_display_hw_btn.clicked.connect(self.refresh_display_hardware)
+        hw_top_row.addWidget(self.refresh_display_hw_btn)
+        hw_card.body_layout.addLayout(hw_top_row)
+
+        vdesk_lbl = (
+            "虚拟桌面模式 (VIRTUALDESK)"
+            if self._display_geometry.needs_virtual_desk_flag
+            else "主屏直映模式"
+        )
+        self.display_formula_lbl = QLabel(
+            f"统一换算公式: [0..1000] → 物理 ({self._display_geometry.origin_x}+{self._display_geometry.width - 1}×x/1000, "
+            f"{self._display_geometry.origin_y}+{self._display_geometry.height - 1}×y/1000) → "
+            f"SendInput [0..65535] ({vdesk_lbl}) + 落点 0px 校验",
+            hw_card,
+        )
+        self.display_formula_lbl.setProperty("role", "muted")
+        self.display_formula_lbl.setWordWrap(True)
+        hw_card.body_layout.addWidget(self.display_formula_lbl)
+        lay2.addWidget(hw_card)
+
+        vision_card = GlassCard("🖼 视觉采集与 1~9 拼图策略", parent=cat2)
         v_form = QFormLayout()
         v_form.setSpacing(10)
         v_form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
-        self.collage_mode_combo = self._make_combo(vision_card)
+        self.collage_mode_combo = self._make_select(vision_card)
         for idx, (mode_enum, label, tip) in enumerate(COLLAGE_STRATEGY_OPTIONS):
             self.collage_mode_combo.addItem(label, mode_enum.value)
             self.collage_mode_combo.setItemData(idx, tip, Qt.ItemDataRole.ToolTipRole)
@@ -890,55 +1093,19 @@ class MainWindow(QMainWindow):
         )
         v_form.addRow("", self.force_720p_cb)
         vision_card.body_layout.addLayout(v_form)
-        lay.addWidget(vision_card)
+        lay2.addWidget(vision_card)
+        lay2.addStretch(1)
+        self.settings_category_stack.addWidget(self._wrap_category_scroll(cat2, wrapper))
 
-        # --- Card 5: 语音输入与实时麦克风 ---
-        audio_card = GlassCard("🎙 语音输入与实时麦克风", parent=content)
-        a_form = QFormLayout()
-        a_form.setSpacing(10)
-        a_form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        # ==============================================================
+        # Category 3: 🛡 安全与权限（含允许全部风险操作开关）
+        # ==============================================================
+        cat3 = QWidget(wrapper)
+        lay3 = QVBoxLayout(cat3)
+        lay3.setContentsMargins(22, 8, 22, 16)
+        lay3.setSpacing(14)
 
-        self.audio_device_combo = self._make_combo(audio_card)
-        self._populate_audio_devices()
-        a_form.addRow("麦克风输入设备:", self.audio_device_combo)
-
-        meter_row = QHBoxLayout()
-        meter_row.setSpacing(10)
-        self.settings_mic_meter = GlassVolumeBar(audio_card, tokens=self._tokens)
-        self.settings_mic_level_lbl = QLabel("音量 0% · 待机", audio_card)
-        self.settings_mic_level_lbl.setProperty("role", "muted")
-        self.settings_mic_level_lbl.setMinimumWidth(120)
-        meter_row.addWidget(self.settings_mic_meter, 1)
-        meter_row.addWidget(self.settings_mic_level_lbl)
-        a_form.addRow("实时音量监控:", meter_row)
-
-        self.default_input_mode_combo = self._make_combo(audio_card)
-        self.default_input_mode_combo.addItem("语音流式模式 (Voice)", InputMode.VOICE.value)
-        self.default_input_mode_combo.addItem("直接文本模式 (Text)", InputMode.TEXT.value)
-        a_form.addRow("流式默认输入模式:", self.default_input_mode_combo)
-
-        self.rms_threshold_spin = self._make_spin(audio_card)
-        self.rms_threshold_spin.setRange(20, 2000)
-        self.rms_threshold_spin.setSingleStep(20)
-        self.rms_threshold_spin.setSuffix(" RMS")
-        self.rms_threshold_spin.setToolTip("人声能量最低门限（配合自适应底噪过滤环境杂音，默认 260 RMS）")
-        a_form.addRow("人声能量门限:", self.rms_threshold_spin)
-
-        self.ptt_cb = self._make_toggle(
-            "启用 Push-to-Talk 按住说话（关闭则使用全双工 VAD 自动断句）",
-            audio_card,
-        )
-        self.interim_asr_cb = self._make_toggle(
-            "启用软停顿实时字幕预览 (Interim ASR)",
-            audio_card,
-        )
-        a_form.addRow("", self.ptt_cb)
-        a_form.addRow("", self.interim_asr_cb)
-        audio_card.body_layout.addLayout(a_form)
-        lay.addWidget(audio_card)
-
-        # --- Card 6: 安全热键、窗口隔离与系统 ---
-        safety_card = GlassCard("🛡 安全热键、窗口隔离与系统", parent=content)
+        safety_card = GlassCard("🛡 风险权限策略、安全热键与窗口隔离", parent=cat3)
         hk_summary = QLabel(
             "全局热键：Ctrl+Shift+F12 (紧急急停)  ·  Alt+Shift+Esc (备用急停)  ·  "
             "Ctrl+Alt+S (开启/退出流式)  ·  双击 Esc / 甩动鼠标即刻人工接管",
@@ -947,6 +1114,24 @@ class MainWindow(QMainWindow):
         hk_summary.setProperty("role", "muted")
         hk_summary.setWordWrap(True)
         safety_card.body_layout.addWidget(hk_summary)
+
+        self.allow_all_risky_cb = self._make_toggle(
+            "允许全部风险操作（跳过高危确认弹窗，直接执行所有 AI 指令）",
+            safety_card,
+        )
+        self.allow_all_risky_cb.setToolTip(
+            "开启后将跳过所有 destructive / need_confirm 确认抽屉，极速直达执行；全局急停热键 (Ctrl+Shift+F12) 始终有效。"
+        )
+        self.allow_all_risky_cb.toggled.connect(self._on_allow_all_risky_toggled)
+        safety_card.body_layout.addWidget(self.allow_all_risky_cb)
+
+        self.allow_all_risky_hint_lbl = QLabel(
+            "⚠️ 提示：开启「允许全部风险操作」后，删除、发送、系统快捷键等高危动作均不再暂停等待确认；您随时可按 Ctrl+Shift+F12 或甩动鼠标立即接管。",
+            safety_card,
+        )
+        self.allow_all_risky_hint_lbl.setProperty("role", "muted")
+        self.allow_all_risky_hint_lbl.setWordWrap(True)
+        safety_card.body_layout.addWidget(self.allow_all_risky_hint_lbl)
 
         self.confirm_destructive_cb = self._make_toggle(
             "高危/破坏性动作前弹出确认抽屉 (Confirm Destructive)", safety_card
@@ -1018,11 +1203,11 @@ class MainWindow(QMainWindow):
         sys_btn_row.addWidget(self.relaunch_admin_btn)
         sys_btn_row.addStretch(1)
         safety_card.body_layout.addLayout(sys_btn_row)
-        lay.addWidget(safety_card)
-        lay.addStretch(1)
+        lay3.addWidget(safety_card)
+        lay3.addStretch(1)
+        self.settings_category_stack.addWidget(self._wrap_category_scroll(cat3, wrapper))
 
-        scroll.setWidget(content)
-        outer.addWidget(scroll, 1)
+        outer.addWidget(self.settings_category_stack, 1)
 
         # Sticky Frosted Footer Bar
         footer = QFrame(wrapper)
@@ -1272,6 +1457,7 @@ class MainWindow(QMainWindow):
 
     def _focus_api_key_input(self) -> None:
         self.select_tab(TAB_SETTINGS)
+        self.select_settings_category(0)
         self.api_key_edit.setFocus()
         self.api_key_edit.selectAll()
 
@@ -1314,6 +1500,8 @@ class MainWindow(QMainWindow):
             "模式: 便携" if self._is_portable_mode else "模式: 本地数据",
             "active" if self._is_portable_mode else "idle",
         )
+        if hasattr(self, "risky_mode_chip"):
+            self.risky_mode_chip.setVisible(bool(self._config.safety.allow_all_risky_actions))
 
     def open_data_directory(self) -> bool:
         target = self._config.resolve_data_dir()
@@ -1814,7 +2002,16 @@ class MainWindow(QMainWindow):
         self.interim_asr_cb.setChecked(bool(cfg.audio.enable_interim_asr))
 
         # Safety & Privacy
-        self.confirm_destructive_cb.setChecked(bool(cfg.safety.confirm_destructive))
+        allow_all_risky = bool(cfg.safety.allow_all_risky_actions)
+        self.allow_all_risky_cb.blockSignals(True)
+        self.allow_all_risky_cb.setChecked(allow_all_risky)
+        self.allow_all_risky_cb.blockSignals(False)
+        self.confirm_destructive_cb.blockSignals(True)
+        self.confirm_destructive_cb.setChecked(False if allow_all_risky else bool(cfg.safety.confirm_destructive))
+        self.confirm_destructive_cb.setEnabled(not allow_all_risky)
+        self.confirm_destructive_cb.blockSignals(False)
+        if hasattr(self, "risky_mode_chip"):
+            self.risky_mode_chip.setVisible(allow_all_risky)
         self.mouse_yield_cb.setChecked(bool(cfg.safety.enable_mouse_yield))
         self.mouse_yield_threshold_spin.setValue(int(cfg.safety.mouse_yield_threshold_px))
         self.double_esc_cb.setChecked(bool(cfg.safety.enable_double_esc_abort))
@@ -1866,7 +2063,11 @@ class MainWindow(QMainWindow):
         raw["tts"]["speak_verifier_updates"] = bool(self.tts_speak_verifier_cb.isChecked())
         raw["tts"]["gate_vad_while_speaking"] = bool(self.tts_gate_vad_cb.isChecked())
 
-        raw["safety"]["confirm_destructive"] = bool(self.confirm_destructive_cb.isChecked())
+        allow_all_risky = bool(self.allow_all_risky_cb.isChecked())
+        raw["safety"]["allow_all_risky_actions"] = allow_all_risky
+        raw["safety"]["confirm_destructive"] = (
+            False if allow_all_risky else bool(self.confirm_destructive_cb.isChecked())
+        )
         raw["safety"]["enable_mouse_yield"] = bool(self.mouse_yield_cb.isChecked())
         raw["safety"]["mouse_yield_threshold_px"] = int(self.mouse_yield_threshold_spin.value())
         raw["safety"]["enable_double_esc_abort"] = bool(self.double_esc_cb.isChecked())

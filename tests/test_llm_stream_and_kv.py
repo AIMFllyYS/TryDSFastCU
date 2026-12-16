@@ -111,8 +111,10 @@ def test_schema_and_prompts_invariants() -> None:
     assert "wait > 200ms" in FAST_TRACK_SYSTEM_PROMPT
     assert '"thought"' in FAST_TRACK_SYSTEM_PROMPT
     assert "[0, 1000]" in FAST_TRACK_SYSTEM_PROMPT
+    assert "[Windows:" in FAST_TRACK_SYSTEM_PROMPT
     assert "[0, 1000]" in VERIFIER_SYSTEM_PROMPT
-    assert "<60 token" in VERIFIER_SYSTEM_PROMPT
+    assert "<50 token" in VERIFIER_SYSTEM_PROMPT
+    assert "NEVER write numeric" in VERIFIER_SYSTEM_PROMPT
     assert FAST_TRACK_SYSTEM_PROMPT != VERIFIER_SYSTEM_PROMPT
 
 

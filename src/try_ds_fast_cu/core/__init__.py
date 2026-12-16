@@ -17,6 +17,11 @@ from .config import (
     save_api_key_to_dotenv,
     save_app_config,
 )
+from .display import (
+    CoordinateMapper,
+    DisplayGeometry,
+    probe_display_geometry,
+)
 from .events import (
     ActionDispatchedEvent,
     AppEvent,
@@ -121,6 +126,10 @@ __all__ = [
     "load_dotenv_file",
     "save_api_key_to_dotenv",
     "save_app_config",
+    # display
+    "CoordinateMapper",
+    "DisplayGeometry",
+    "probe_display_geometry",
     # events
     "ActionDispatchedEvent",
     "AppEvent",

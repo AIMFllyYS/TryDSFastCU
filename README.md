@@ -6,9 +6,13 @@
 
 ## 1. 核心特性与架构亮点
 
-- **iOS 浅色玻璃拟态 + 4 套实时切换主题（零臃肿 UI 依赖）**：
+- **iOS 浅色玻璃拟态 + 4 套实时切换主题 + 原生无滚轮误触菜单（零臃肿 UI 依赖）**：
   - 默认采用 **iOS 浅色玻璃拟态（`ios_light_glass`）**，支持在设置页一键无重启热切换 **4 套 WCAG 校验主题**：`iOS 浅色玻璃（默认）` / `iOS 深色液态玻璃` / `晴空薄荷浅玻璃` / `暖阳米白浅玻璃`。
-  - 基于轻量 LGPL `PySide6-Essentials` + Windows 11 原生 DWM Acrylic 毛玻璃（`DWMWA_SYSTEMBACKDROP_TYPE=3`、无缝标题栏着色 `DWMWA_CAPTION_COLOR` / `DWMWA_TEXT_COLOR`、原生圆角）+ 自研 iOS 玻璃组件套件（`IosToggleSwitch`、`GlassCard`、`ThemeSwatchCard`、`GlassComboBox`、`GlassSpinBox`、`GlassVolumeBar`），零 `WebEngine`/GPL 依赖膨胀。
+  - 基于轻量 LGPL `PySide6-Essentials` + Windows 11 原生 DWM Acrylic 毛玻璃（`DWMWA_SYSTEMBACKDROP_TYPE=3`、无缝标题栏着色 `DWMWA_CAPTION_COLOR` / `DWMWA_TEXT_COLOR`、原生圆角）+ 自研 iOS 玻璃组件套件（`IosToggleSwitch`、`IosGlassSelect` 原生弹出菜单、`IosSegmentedMenu` 5 分区点击导航栏、`NoWheelSlider`、`GlassCard`、`ThemeSwatchCard`、`GlassSpinBox`、`GlassVolumeBar`），所有菜单与数值控件均屏蔽鼠标滚轮误切换，5 大设置分类零滚动一键直达。
+- **硬件屏幕自动检测与统一 0px 坐标换算校准（`DisplayGeometry` & `CoordinateMapper`）**：
+  - 动态探测本机物理分辨率、屏幕比例（`16:10` / `16:9` / `3:2` 等）、Per-Monitor DPI v2 缩放、逻辑尺寸、刷新率、任务栏占用与多屏虚拟桌面布局，并统一同步至 Vision、Actuator 与 Overlay。
+  - Win32 `SendInput` 在多屏或非零原点桌面自动启用 `MOUSEEVENTF_VIRTUALDESK`，并在每次平滑移动后执行物理坐标校验与微米级 0px 校准，本机 `2560×1600 (16:10, 150% DPI)` 5 点实测落点误差 **`0 px`**。
+  - 设置页「视觉与屏幕」内置实时硬件检测卡片与「重新检测硬件」按钮，外接显示器或调整系统缩放后可零重启热同步。
 - **屏幕实时 AI 思考提炼浮窗（`ThinkingGlassHud`）**：
   - 全屏鼠标穿透（`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`）且对 AI 截屏完全隐身（`WDA_EXCLUDEFROMCAPTURE = 0x11`，实测 BitBlt 帧差 **`MAD = 0.00`**）。
   - 内置零延迟流式提炼器 `ThinkingDistiller`，将 Fast-Track 动作意图（`actions` 置顶 → `say` 第 2 → `thought` 第 3，保持首动作快 `320–380 ms`）与后台 Verifier 实时思考链提炼为简洁的中文标题 + 1–3 条里程碑要点（杜绝原始 JSON 刷屏），空闲后平滑淡出实现 **`0%` 闲置 CPU**，支持停靠 `顶部居中` / `右上角` / `右下角`。
@@ -30,9 +34,10 @@
 - **腾讯会议式顶栏悬浮条 + 全链路 Trace & 截图上下文透视器**：
   - 悬浮条、批注层、思考浮窗与 Trace Inspector 全部支持 **`WDA_EXCLUDEFROMCAPTURE (0x11)`**，对 AI 截屏完全隐身；悬浮条内置 **`🔊/🔇` 语音播报静音开关** 与 **`🧠` 思考浮窗开关**。
   - Trace Inspector 实时展示每次调用耗时、TTFT、首个动作耗时、实时 **KV Cache 命中率 %**、思考提炼与 TTS 事件、后台 Verifier 思考链、原始 JSON，以及自适应缩放的**实际发送给 AI 的截图/拼图**与本地实时合成的 **1~9 宫格时间轴拼图**。
-- **多层即时人类接管与安全刹车**：
-  - 高危操作（如 `Shift+Delete`、`Alt+F4`、`rm -rf`、模型标记 `destructive` 或 Verifier 升级确认）自动停在悬浮条内联确认抽屉（同步触发 ~11ms 本地紧急语音提醒，支持点击或语音说「确认」/「取消」）。
-  - 全局紧急停止热键 **`Ctrl+Shift+F12`**（备用 **`Alt+Shift+Esc`**、双击 `Esc`）+ **物理鼠标接管（Physical Mouse Yield）**（AI 操作期间用户一旦挪动真实鼠标，立即暂停并交还控制权）。
+- **多层即时人类接管、可控风险策略与安全刹车**：
+  - **显式「允许全部风险操作」开关（`allow_all_risky_actions`）**：可在「安全与权限」页显式开启，跳过所有高危确认抽屉与 Verifier `need_confirm` 弹窗直达执行（顶栏同步亮起「全权限放行」琥珀标识）；关闭时默认在高危操作前弹出内联确认抽屉，支持点击或自然口语（如「确认执行」「取消吧」）确认。
+  - **已打开窗口上下文直达**：每步自动向模型注入当前前台与可见窗口清单 `[Windows: fg="..." | open: ...]`，优先调用 `focus_window` 切窗而非盲找微小任务栏图标；同时后台 Verifier 仅输出语义纠偏而非硬编码像素坐标，并修复了已确认点击在并发纠偏下被吞以及 TTS 队列积压延迟问题。
+  - 全局紧急停止热键 **`Ctrl+Shift+F12`**（备用 **`Alt+Shift+Esc`**、双击 `Esc`）+ **物理鼠标接管（Physical Mouse Yield）**始终有效（AI 操作期间用户一旦挪动真实鼠标，立即暂停并交还控制权）。
 
 ---
 
@@ -50,7 +55,7 @@
 | **多模态 KV Cache + 语音同步** | `fast_ctx` / `verifier_ctx` 分离 + Append-Only + `[SPOKEN_TO_USER]` | 真实 Win11 记事本双轮 E2E 命中 **`69.5%` (`1,792/2,580`)**；多轮可达 **`76.9% → 92.8%`** | 携带 `[SPOKEN_TO_USER]` 不击穿 128-token 缓存块 |
 | **并发多级 TTS** | Tier 1 DeepSeek `POST /v1/tools/tts` (`pcm` 24kHz) + Tier 2 WinRT OneCore | DeepSeek 暖 TTFA **`~1.46 s`**；本地 WinRT OneCore 热态 **`11.2 ms`**（`speak_ttfa = 6.7 ms`） | 避开 `format="wav"` 24.8 小时假帧头坑；零新依赖、不阻塞桌面点击 |
 | **真实 Win11 中文输入 & WDA** | 分阶段 15ms 修饰键 `Ctrl+V` 无损粘贴 + `WDA_EXCLUDEFROMCAPTURE` | Win11 WinUI3 记事本双轮中英输入 **100% 逐字准确**；BitBlt 捕获自身 UI 帧差 **`MAD = 0.00`** | 修复 Win11 WinUI3 `KEYEVENTF_UNICODE` 批量乱码与 `GetAsyncKeyState` 吐 `v` 竞态 |
-| **全量自动化验证成绩** | 离线单元测试 + Live DeepSeek API + Live Win11 桌面闭环 E2E | **`156` 离线通过 + `4` Live API 通过 + `5` Live Desktop 通过**（`0` 告警、`0` 密钥泄漏、`ruff` 0 错） | 真机 DWM 截屏逐张人工视觉核验通过 |
+| **全量自动化验证成绩** | 离线单元测试 + Live DeepSeek API + Live Win11 桌面闭环 E2E | **`170` 离线通过 + `4` Live API 通过 + `5` Live Desktop 通过**（`0 px` 5 点硬件校准误差、`0` 密钥泄漏、`ruff` 0 错） | 真机 DWM 截屏与 5 分类零滚动设置页逐张核验通过 |
 
 **详细架构与实测报告**：
 - 设计权衡与逐点批判分析：[docs/DECISION_ANALYSIS.md](docs/DECISION_ANALYSIS.md)
@@ -82,7 +87,7 @@
 在仓库根目录的 Windows PowerShell 5.1 中执行：
 
 ```powershell
-# 1. 一键生成原生中文安装包 dist\TryDeepSeekFastComputerUse-Setup-0.1.0-win64.exe + SHA256SUMS.txt
+# 1. 一键生成原生中文安装包 dist\TryDeepSeekFastComputerUse-Setup-0.2.0-win64.exe + SHA256SUMS.txt
 #    （自动先调用 build_exe.ps1，再调用本机 Inno Setup 6 ISCC.exe；若未安装 Inno Setup 可执行 winget install JRSoftware.InnoSetup）
 .\scripts\build_installer.ps1
 

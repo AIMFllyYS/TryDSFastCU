@@ -269,7 +269,7 @@ def restore_foreground_hwnd(hwnd: int) -> bool:
             _user32.AttachThreadInput(cur_tid, fg_tid, False)
 
 
-def find_window_by_title(title_substr: str) -> int:
+def find_window_by_title(title_substr: str, *, exclude_self_pid: bool = True) -> int:
     """Find the first visible top-level HWND whose title contains `title_substr` (case-insensitive)."""
     if sys.platform != "win32":
         return 0
@@ -277,6 +277,7 @@ def find_window_by_title(title_substr: str) -> int:
     if not needle:
         return 0
 
+    self_pid = os.getpid() if exclude_self_pid else -1
     matched_hwnd = 0
 
     @WNDENUMPROC
@@ -284,6 +285,11 @@ def find_window_by_title(title_substr: str) -> int:
         nonlocal matched_hwnd
         if not hwnd or not _user32.IsWindowVisible(wt.HWND(hwnd)):
             return True
+        if exclude_self_pid:
+            pid = wt.DWORD(0)
+            _user32.GetWindowThreadProcessId(wt.HWND(hwnd), ctypes.byref(pid))
+            if int(pid.value) == self_pid:
+                return True
         title = get_window_title(int(hwnd))
         if title and needle in title.lower():
             matched_hwnd = int(hwnd)
@@ -292,6 +298,38 @@ def find_window_by_title(title_substr: str) -> int:
 
     _user32.EnumWindows(_enum_cb, 0)
     return matched_hwnd
+
+
+def list_visible_windows(limit: int = 8) -> tuple[str, list[str]]:
+    """Return `(foreground_title, open_window_titles)` in `<2 ms` (read-only, excludes own PID)."""
+    if sys.platform != "win32":
+        return "", []
+    self_pid = os.getpid()
+    fg_hwnd = get_foreground_hwnd()
+    fg_title = get_window_title(fg_hwnd).strip() if fg_hwnd else ""
+    skip_titles = {"Program Manager", "Windows Input Experience", "Default IME", "MSCTFIME UI"}
+    titles: list[str] = []
+    seen: set[str] = set()
+
+    @WNDENUMPROC
+    def _enum_cb(hwnd: int, _lparam: int) -> bool:
+        if len(titles) >= limit:
+            return False
+        if not hwnd or not _user32.IsWindowVisible(wt.HWND(hwnd)):
+            return True
+        pid = wt.DWORD(0)
+        _user32.GetWindowThreadProcessId(wt.HWND(hwnd), ctypes.byref(pid))
+        if int(pid.value) == self_pid:
+            return True
+        title = get_window_title(int(hwnd)).strip()
+        if not title or title in skip_titles or title in seen:
+            return True
+        seen.add(title)
+        titles.append(title[:42])
+        return True
+
+    _user32.EnumWindows(_enum_cb, 0)
+    return fg_title[:48], titles
 
 
 def focus_window_by_title(title_substr: str) -> bool:
@@ -380,53 +418,6 @@ def is_foreground_window_elevated() -> bool:
 
 def get_primary_monitor_spec() -> MonitorSpec:
     """Query the DPI-aware physical geometry and scale factor of the primary monitor (read-only)."""
-    if sys.platform != "win32":
-        return MonitorSpec(width=1920, height=1080, dpi_scale=1.0)
+    from ..core.display import probe_display_geometry
 
-    phys_w = max(1, int(_user32.GetSystemMetrics(SM_CXSCREEN)))
-    phys_h = max(1, int(_user32.GetSystemMetrics(SM_CYSCREEN)))
-    dpi_scale = 1.0
-    work_area: tuple[int, int, int, int] = (0, 0, phys_w, phys_h)
-    origin_x = 0
-    origin_y = 0
-
-    hmon = _user32.MonitorFromPoint(wt.POINT(0, 0), MONITOR_DEFAULTTOPRIMARY)
-    if hmon:
-        if _shcore is not None and hasattr(_shcore, "GetDpiForMonitor"):
-            dpix = wt.UINT(96)
-            dpiy = wt.UINT(96)
-            hr = int(
-                _shcore.GetDpiForMonitor(
-                    hmon,
-                    MDT_EFFECTIVE_DPI,
-                    ctypes.byref(dpix),
-                    ctypes.byref(dpiy),
-                )
-            )
-            if hr == 0 and dpix.value > 0:
-                dpi_scale = float(dpix.value) / 96.0
-
-        mi = _MONITORINFO()
-        mi.cbSize = ctypes.sizeof(_MONITORINFO)
-        if _user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
-            origin_x = int(mi.rcMonitor.left)
-            origin_y = int(mi.rcMonitor.top)
-            mon_w = int(mi.rcMonitor.right - mi.rcMonitor.left)
-            mon_h = int(mi.rcMonitor.bottom - mi.rcMonitor.top)
-            if mon_w > 0 and mon_h > 0:
-                phys_w, phys_h = mon_w, mon_h
-            work_area = (
-                int(mi.rcWork.left),
-                int(mi.rcWork.top),
-                int(mi.rcWork.right),
-                int(mi.rcWork.bottom),
-            )
-
-    return MonitorSpec(
-        width=phys_w,
-        height=phys_h,
-        dpi_scale=dpi_scale,
-        work_area=work_area,
-        origin_x=origin_x,
-        origin_y=origin_y,
-    )
+    return probe_display_geometry().to_monitor_spec()

@@ -1605,3 +1605,46 @@ async def test_live_silent_deepseek_tts_and_windows_local_warm() -> None:
     assert res_loc.audio_duration_ms > 200.0
     assert warm_ms < 50.0, f"Expected warm local TTS < 50ms, got {warm_ms:.1f}ms"
     assert speaking_local == [True, False]
+
+
+@pytest.mark.asyncio
+async def test_v020_tts_latest_wins_drops_stale_queued_backlog() -> None:
+    """Verify queued non-urgent TTS drops superseded intermediate utterances (zero 18s backlog!)."""
+    from try_ds_fast_cu.audio.tts_service import TtsService
+
+    cfg = AppConfig(tts=TtsConfig(provider="windows_local", voice="", volume=0.0))
+    svc = TtsService(cfg)
+    played: list[str] = []
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+
+    async def _fake_play(text: str, *args: Any, **kwargs: Any) -> TtsResult:
+        played.append(text)
+        if len(played) == 1:
+            first_started.set()
+            await release_first.wait()
+        return TtsResult(ok=True, text=text, provider="windows_local", voice="Yaoyao")
+
+    svc._speak_windows_local = _fake_play  # type: ignore[method-assign]
+
+    try:
+        t1 = asyncio.create_task(svc.speak("第一条正在播放", epoch_id=1, priority="fast", cancel_current=False))
+        await asyncio.wait_for(first_started.wait(), timeout=1.0)
+
+        # Queue 3 rapid utterances while clip #1 is still playing -> #2 & #3 must be dropped cleanly!
+        t2 = asyncio.create_task(svc.speak("第二条过期消息", epoch_id=1, priority="fast", cancel_current=False))
+        t3 = asyncio.create_task(svc.speak("第三条过期消息", epoch_id=1, priority="fast", cancel_current=False))
+        t4 = asyncio.create_task(svc.speak("第四条最新消息", epoch_id=1, priority="fast", cancel_current=False))
+        await asyncio.sleep(0.02)
+
+        release_first.set()
+        r1, r2, r3, r4 = await asyncio.gather(t1, t2, t3, t4)
+
+        assert r1.ok is True
+        assert r2.interrupted is True and r2.ok is False
+        assert r3.interrupted is True and r3.ok is False
+        assert r4.ok is True
+        assert played == ["第一条正在播放", "第四条最新消息"]
+    finally:
+        await svc.aclose()
+

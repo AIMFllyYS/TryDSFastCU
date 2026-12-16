@@ -37,11 +37,13 @@ from .actuator import (
     get_foreground_hwnd,
     init_dpi_awareness,
     is_current_process_elevated,
+    list_visible_windows,
     restore_foreground_hwnd,
     set_window_exclude_from_capture,
 )
 from .audio import AudioCaptureService, DeepSeekAsrClient, TtsService
 from .core.config import AppConfig, load_app_config, load_dotenv_file
+from .core.display import DisplayGeometry, probe_display_geometry
 from .core.events import EventBus
 from .core.models import DiagnosticsReport, ThinkingSnapshot
 from .core.runtime_paths import (
@@ -162,6 +164,12 @@ class AppRuntime:
         self.config.safety.dry_run = flag
         self.executor.dry_run = flag
         self.orchestrator.update_config(self.config)
+
+    def refresh_display_geometry(self, geom: DisplayGeometry | None = None) -> DisplayGeometry:
+        """Sync refreshed physical monitor/DPI geometry live into ActionExecutor."""
+        detected = geom if geom is not None else probe_display_geometry()
+        self.executor.monitor_spec = detected.to_monitor_spec()
+        return detected
 
     def apply_config(self, updated: AppConfig) -> None:
         """Propagate saved `AppConfig` live across all running backend subsystems."""
@@ -299,6 +307,7 @@ def build_runtime(
         tts=tts_service,
         thinking_distiller=thinking_distiller,
         safety_monitor=safety_monitor,
+        window_list_provider=list_visible_windows,
     )
 
     return AppRuntime(
@@ -431,6 +440,7 @@ def _run_smoke_offscreen(
     window.api_key_saved.connect(runtime.set_api_key)
     window.dry_run_changed.connect(runtime.set_dry_run)
     window.config_updated.connect(runtime.apply_config)
+    window.display_geometry_refreshed.connect(runtime.refresh_display_geometry)
 
     try:
         # Exercise live 4-theme switching and offscreen ThinkingGlassHud paint
@@ -479,6 +489,7 @@ def _run_smoke_offscreen(
             "writable_base_dir": str(writable_base),
             "log_path": str(log_path),
             "log_exists": log_path.is_file(),
+            "display_geometry": window.display_geometry.summary_text(),
             "widgets_ok": True,
         }
         _write_json_output(summary, smoke_out)
@@ -680,6 +691,7 @@ def main(argv: list[str] | None = None) -> int:
     window.api_key_saved.connect(runtime.set_api_key)
     window.dry_run_changed.connect(runtime.set_dry_run)
     window.config_updated.connect(runtime.apply_config)
+    window.display_geometry_refreshed.connect(runtime.refresh_display_geometry)
 
     # Guarded idempotent teardown registered on both Qt aboutToQuit & Python atexit
     cleaned_up = {"done": False}

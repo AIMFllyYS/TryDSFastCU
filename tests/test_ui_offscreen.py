@@ -1535,3 +1535,152 @@ def test_phase5_frozen_portability_and_dedicated_audio_http_pool(
         assert runtime.llm.audio_http_client.headers["Authorization"] == "Bearer sk-live-portable-activation"
     finally:
         runtime.sync_close()
+
+
+def test_v020_native_ios_menus_wheel_safety_hw_display_and_allow_all_risky(
+    qapp: QApplication,
+    tmp_path: Path,
+) -> None:
+    from PySide6.QtCore import QPoint, QPointF
+    from PySide6.QtGui import QWheelEvent
+
+    from try_ds_fast_cu.core.display import DisplayGeometry
+    from try_ds_fast_cu.ui import IosGlassSelect, IosSegmentedMenu, NoWheelSlider
+
+    def _wheel_down() -> QWheelEvent:
+        return QWheelEvent(
+            QPointF(10.0, 10.0),
+            QPointF(10.0, 10.0),
+            QPoint(0, 0),
+            QPoint(0, -120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+
+    # 1. IosGlassSelect: native QMenu selection works, wheel scrolling NEVER changes index!
+    sel = IosGlassSelect()
+    sel.addItem("选项 A", "a")
+    sel.addItem("选项 B", "b")
+    sel.addItem("选项 C", "c")
+    sel.resize(220, 34)
+    assert sel.currentIndex() == 0 and sel.currentData() == "a"
+    assert _count_non_transparent_pixels(sel.grab().toImage()) > 100
+
+    ev = _wheel_down()
+    sel.wheelEvent(ev)
+    assert ev.isAccepted() is False
+    assert sel.currentIndex() == 0
+
+    menu = sel.build_menu()
+    assert menu.objectName() == "iosGlassMenu"
+    assert len(menu.actions()) == 3
+    assert menu.actions()[0].isChecked() is True
+    changed: list[int] = []
+    sel.currentIndexChanged.connect(changed.append)
+    menu.actions()[2].trigger()
+    assert sel.currentIndex() == 2 and sel.currentData() == "c"
+    assert changed == [2]
+
+    # 2. IosSegmentedMenu, GlassSpinBox, GlassComboBox, NoWheelSlider all ignore mouse wheel!
+    seg = IosSegmentedMenu()
+    seg.add_item("分类 1")
+    seg.add_item("分类 2")
+    assert seg.current_index() == 0
+    ev_seg = _wheel_down()
+    seg.wheelEvent(ev_seg)
+    assert ev_seg.isAccepted() is False
+    assert seg.current_index() == 0
+    seg.button_at(1).click()
+    assert seg.current_index() == 1
+
+    spin = GlassSpinBox()
+    spin.setRange(10, 100)
+    spin.setValue(50)
+    ev_sp = _wheel_down()
+    spin.wheelEvent(ev_sp)
+    assert ev_sp.isAccepted() is False
+    assert spin.value() == 50
+
+    slider = NoWheelSlider(Qt.Orientation.Horizontal)
+    slider.setRange(0, 100)
+    slider.setValue(70)
+    ev_sl = _wheel_down()
+    slider.wheelEvent(ev_sl)
+    assert ev_sl.isAccepted() is False
+    assert slider.value() == 70
+
+    # 3. MainWindow: native category switching, Hardware Display Card refresh, & allow_all_risky_actions
+    geoms = [
+        DisplayGeometry(width=2560, height=1600, dpi_scale=1.5, dpi_x=144, dpi_y=144, refresh_hz=240),
+        DisplayGeometry(width=3840, height=2160, dpi_scale=2.0, dpi_x=192, dpi_y=192, refresh_hz=120),
+    ]
+    probe_idx = {"i": 0}
+
+    def _mock_probe() -> DisplayGeometry:
+        g = geoms[min(probe_idx["i"], len(geoms) - 1)]
+        probe_idx["i"] += 1
+        return g
+
+    cfg = AppConfig(data_dir=str(tmp_path / "data"))
+    cfg_path = tmp_path / "data" / "config.json"
+    bus = EventBus()
+    win = MainWindow(
+        config=cfg,
+        event_bus=bus,
+        display_geometry_provider=_mock_probe,
+        env_path=tmp_path / ".env",
+        config_path=cfg_path,
+        sessions_dir=tmp_path / "data" / "sessions",
+    )
+    try:
+        # All selectors inside MainWindow are native IosGlassSelect (never wheel-mutated!)
+        for ctrl in (
+            win.verifier_effort_combo,
+            win.thinking_hud_pos_combo,
+            win.tts_provider_combo,
+            win.tts_voice_combo,
+            win.collage_mode_combo,
+            win.audio_device_combo,
+            win.default_input_mode_combo,
+        ):
+            assert isinstance(ctrl, IosGlassSelect)
+        assert isinstance(win.tts_volume_slider, NoWheelSlider)
+
+        # Segmented menu switches all 5 zero-scroll settings categories cleanly by clicking
+        assert win.settings_category_menu.count() == 5
+        assert win.settings_category_stack.currentIndex() == 0
+        win.settings_category_menu.button_at(3).click()
+        assert win.settings_category_stack.currentIndex() == 3
+
+        # Hardware display detection card displays initial 2560x1600 (16:10) and refreshes live
+        assert "2560×1600 (16:10)" in win.display_hw_summary_lbl.text()
+        refreshed: list[DisplayGeometry] = []
+        win.display_geometry_refreshed.connect(refreshed.append)
+        win.refresh_display_hw_btn.click()
+        assert len(refreshed) == 1
+        assert "3840×2160 (16:9)" in win.display_hw_summary_lbl.text()
+
+        # Security category: toggle allow_all_risky_cb -> disables confirm_destructive_cb & persists!
+        win.settings_category_menu.button_at(4).click()
+        assert win.settings_category_stack.currentIndex() == 4
+        assert win.allow_all_risky_cb.isChecked() is False
+        assert win.risky_mode_chip.isHidden() is True
+
+        win.allow_all_risky_cb.click()
+        assert win.allow_all_risky_cb.isChecked() is True
+        assert win.confirm_destructive_cb.isChecked() is False
+        assert win.confirm_destructive_cb.isEnabled() is False
+        assert win.risky_mode_chip.isHidden() is False
+
+        saved = win.save_settings()
+        assert saved is not None
+        assert saved.safety.allow_all_risky_actions is True
+        assert saved.safety.confirm_destructive is False
+        reloaded = load_app_config(cfg_path)
+        assert reloaded.safety.allow_all_risky_actions is True
+        assert reloaded.safety.confirm_destructive is False
+    finally:
+        win.shutdown()
+

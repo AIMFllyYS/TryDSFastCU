@@ -18,6 +18,7 @@ from typing import Any
 
 import numpy as np
 
+from try_ds_fast_cu.core.display import CoordinateMapper, probe_display_geometry
 from try_ds_fast_cu.core.interfaces import ScreenCapturerProtocol
 from try_ds_fast_cu.core.models import MonitorSpec
 
@@ -176,49 +177,11 @@ def ensure_dpi_awareness() -> bool:
 
 
 def query_primary_monitor_spec() -> MonitorSpec:
-    """Query DPI-aware physical resolution, scale factor, and work area of the primary monitor."""
+    """Query DPI-aware physical resolution, scale factor, and work area via unified `probe_display_geometry()`."""
     if not _IS_WINDOWS:
         return MonitorSpec(width=1920, height=1080, dpi_scale=1.0)
-
     ensure_dpi_awareness()
-    user32, _, shcore = _configure_win32_apis()
-
-    hmon = user32.MonitorFromPoint(wt.POINT(0, 0), MONITOR_DEFAULTTOPRIMARY)
-    mi = _MONITORINFO()
-    mi.cbSize = ctypes.sizeof(_MONITORINFO)
-    if hmon and user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
-        left = int(mi.rcMonitor.left)
-        top = int(mi.rcMonitor.top)
-        width = max(1, int(mi.rcMonitor.right - mi.rcMonitor.left))
-        height = max(1, int(mi.rcMonitor.bottom - mi.rcMonitor.top))
-        work_area = (
-            int(mi.rcWork.left),
-            int(mi.rcWork.top),
-            int(mi.rcWork.right),
-            int(mi.rcWork.bottom),
-        )
-    else:
-        left, top = 0, 0
-        width = max(1, int(user32.GetSystemMetrics(0)))
-        height = max(1, int(user32.GetSystemMetrics(1)))
-        work_area = (0, 0, width, height)
-
-    dpi_scale = 1.0
-    if hmon and shcore is not None:
-        dpix = wt.UINT(96)
-        dpiy = wt.UINT(96)
-        if shcore.GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, ctypes.byref(dpix), ctypes.byref(dpiy)) == 0:
-            if dpix.value > 0:
-                dpi_scale = round(dpix.value / 96.0, 4)
-
-    return MonitorSpec(
-        width=width,
-        height=height,
-        dpi_scale=dpi_scale,
-        work_area=work_area,
-        origin_x=left,
-        origin_y=top,
-    )
+    return probe_display_geometry().to_monitor_spec()
 
 
 def get_cursor_norm(spec: MonitorSpec) -> tuple[int, int] | None:
@@ -230,11 +193,7 @@ def get_cursor_norm(spec: MonitorSpec) -> tuple[int, int] | None:
     pt = wt.POINT()
     if not user32.GetCursorPos(ctypes.byref(pt)):
         return None
-    rel_x = pt.x - spec.origin_x
-    rel_y = pt.y - spec.origin_y
-    nx = int(round(rel_x * 1000.0 / max(1, spec.width - 1)))
-    ny = int(round(rel_y * 1000.0 / max(1, spec.height - 1)))
-    return max(0, min(1000, nx)), max(0, min(1000, ny))
+    return CoordinateMapper.from_monitor_spec(spec).phys_to_norm(pt.x, pt.y)
 
 
 class Win32BitBltCapturer:
