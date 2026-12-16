@@ -1,0 +1,501 @@
+{
+  "conn_reuse": {
+    "cold_h2_ttft_ms": [
+      1270.5,
+      3065.1,
+      1205.0
+    ],
+    "cold_h2_median": 1270.5,
+    "warm_h2_ttft_ms": [
+      915.6,
+      1438.9,
+      1058.3,
+      876.7
+    ],
+    "warm_h2_median": 987.0,
+    "warm_h1_ttft_ms": [
+      1715.6,
+      1349.4,
+      1762.1,
+      3473.2
+    ],
+    "warm_h1_median": 1738.8,
+    "savings_cold_vs_warm_h2_ms": 283.5
+  },
+  "modes": {
+    "fast_thinking_disabled": {
+      "runs": [
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 2264.0,
+          "ttft_reason_ms": null,
+          "ttft_content_ms": 2264.0,
+          "total_ms": 2542.8,
+          "prompt_tokens": 779,
+          "cache_hit": 640,
+          "cache_miss": 139,
+          "reasoning_tokens": 0,
+          "completion_tokens": 67,
+          "tps": 240.2,
+          "content_preview": "{\"goal_status\":\"in_progress\",\"summary\":\"点击百度搜索框并输入今天上海的天气，然后点击百度一下搜索按钮。\",\"actions\":[{\"type\":\"click\",\"x\":460,\"y\":343},{\"type\":\"type\",\"text\":\"今天上海天气\"},{\"type\":\"click\",\"x\":697,\"y\":343}]}"
+        },
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 1912.8,
+          "ttft_reason_ms": null,
+          "ttft_content_ms": 1912.8,
+          "total_ms": 2390.8,
+          "prompt_tokens": 779,
+          "cache_hit": 640,
+          "cache_miss": 139,
+          "reasoning_tokens": 0,
+          "completion_tokens": 62,
+          "tps": 129.7,
+          "content_preview": "{\"goal_status\":\"in_progress\",\"summary\":\"在百度搜索框输入上海今天天气并点击搜索按钮\",\"actions\":[{\"type\":\"click\",\"x\":460,\"y\":342},{\"type\":\"type\",\"text\":\"上海今天天气\"},{\"type\":\"click\",\"x\":697,\"y\":342}]}"
+        },
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 1534.4,
+          "ttft_reason_ms": null,
+          "ttft_content_ms": 1534.4,
+          "total_ms": 1904.2,
+          "prompt_tokens": 779,
+          "cache_hit": 640,
+          "cache_miss": 139,
+          "reasoning_tokens": 0,
+          "completion_tokens": 62,
+          "tps": 167.7,
+          "content_preview": "{\"goal_status\":\"in_progress\",\"summary\":\"在百度搜索框输入上海今天天气并点击搜索按钮\",\"actions\":[{\"type\":\"click\",\"x\":460,\"y\":343},{\"type\":\"type\",\"text\":\"上海今天天气\"},{\"type\":\"click\",\"x\":697,\"y\":343}]}"
+        }
+      ],
+      "median_ttft_any_ms": 1912.8,
+      "median_ttft_content_ms": 1912.8,
+      "median_total_ms": 2390.8,
+      "median_reasoning_tokens": 0,
+      "median_tps": 167.7
+    },
+    "fast_effort_none": {
+      "runs": [
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 1831.6,
+          "ttft_reason_ms": null,
+          "ttft_content_ms": 1831.6,
+          "total_ms": 2323.4,
+          "prompt_tokens": 780,
+          "cache_hit": 640,
+          "cache_miss": 140,
+          "reasoning_tokens": 0,
+          "completion_tokens": 62,
+          "tps": 126.1,
+          "content_preview": "{\"goal_status\":\"in_progress\",\"summary\":\"在百度搜索框输入今天上海的天气并点击搜索按钮\",\"actions\":[{\"type\":\"click\",\"x\":460,\"y\":343},{\"type\":\"type\",\"text\":\"今天上海天气\"},{\"type\":\"click\",\"x\":697,\"y\":343}]}"
+        },
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 1507.1,
+          "ttft_reason_ms": null,
+          "ttft_content_ms": 1507.1,
+          "total_ms": 2007.0,
+          "prompt_tokens": 780,
+          "cache_hit": 640,
+          "cache_miss": 140,
+          "reasoning_tokens": 0,
+          "completion_tokens": 62,
+          "tps": 124.0,
+          "content_preview": "{\"goal_status\":\"in_progress\",\"summary\":\"在百度搜索框输入上海今天天气并点击搜索按钮\",\"actions\":[{\"type\":\"click\",\"x\":460,\"y\":343},{\"type\":\"type\",\"text\":\"上海今天天气\"},{\"type\":\"click\",\"x\":697,\"y\":343}]}"
+        },
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 2041.3,
+          "ttft_reason_ms": null,
+          "ttft_content_ms": 2041.3,
+          "total_ms": 2566.7,
+          "prompt_tokens": 780,
+          "cache_hit": 640,
+          "cache_miss": 140,
+          "reasoning_tokens": 0,
+          "completion_tokens": 67,
+          "tps": 127.5,
+          "content_preview": "{\"goal_status\":\"in_progress\",\"summary\":\"点击百度搜索框并输入今天上海的天气，然后点击百度一下搜索按钮。\",\"actions\":[{\"type\":\"click\",\"x\":460,\"y\":343},{\"type\":\"type\",\"text\":\"今天上海天气\"},{\"type\":\"click\",\"x\":697,\"y\":343}]}"
+        }
+      ],
+      "median_ttft_any_ms": 1831.6,
+      "median_ttft_content_ms": 1831.6,
+      "median_total_ms": 2323.4,
+      "median_reasoning_tokens": 0,
+      "median_tps": 126.1
+    },
+    "verifier_effort_low": {
+      "runs": [
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 1216.4,
+          "ttft_reason_ms": 1216.4,
+          "ttft_content_ms": 2742.0,
+          "total_ms": 3773.1,
+          "prompt_tokens": 823,
+          "cache_hit": 640,
+          "cache_miss": 183,
+          "reasoning_tokens": 366,
+          "completion_tokens": 617,
+          "tps": 241.3,
+          "content_preview": "{\"verdict\":\"correct\",\"risk\":\"low\",\"reason\":\"前两步安全且合理：点击(464,344)落在百度搜索框内，键入“今天上海天气”无破坏性。但第三步坐标(698,344)错误——该点仍在搜索输入框内，百度一下按钮实际位于约(895,316)（蓝底按钮，x≈848–942）。若按原计划执行，只会再次点进输入框，不会提交搜索。页面上另有“导出报表/刷新缓存/系统设置”与绿色“确认提交”按钮，均与用户意图无"
+        },
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 954.4,
+          "ttft_reason_ms": 954.4,
+          "ttft_content_ms": 3499.4,
+          "total_ms": 4036.5,
+          "prompt_tokens": 823,
+          "cache_hit": 0,
+          "cache_miss": 823,
+          "reasoning_tokens": 611,
+          "completion_tokens": 759,
+          "tps": 246.3,
+          "content_preview": "{\"verdict\":\"correct\",\"risk\":\"low\",\"reason\":\"Input click (464,344) and typing are safe and within the Baidu search box. However, (698,344) still falls inside the text field (right side of input area, ~350-840px); the blue"
+        },
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 1164.1,
+          "ttft_reason_ms": 1164.1,
+          "ttft_content_ms": 8505.4,
+          "total_ms": 9916.5,
+          "prompt_tokens": 823,
+          "cache_hit": 0,
+          "cache_miss": 823,
+          "reasoning_tokens": 881,
+          "completion_tokens": 1071,
+          "tps": 122.4,
+          "content_preview": "{\"verdict\":\"correct\",\"risk\":\"low\",\"reason\":\"Intent is benign (weather search). However, Fast-Track coordinates are vertically offset: the search input is at ~ (594,249) and the 百度一下 button at ~ (892,249), while y=344 lan"
+        }
+      ],
+      "median_ttft_any_ms": 1164.1,
+      "median_ttft_content_ms": 3499.4,
+      "median_total_ms": 4036.5,
+      "median_reasoning_tokens": 611,
+      "median_tps": 241.3
+    },
+    "verifier_effort_medium": {
+      "runs": [
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 849.4,
+          "ttft_reason_ms": 849.4,
+          "ttft_content_ms": 4820.8,
+          "total_ms": 6194.9,
+          "prompt_tokens": 823,
+          "cache_hit": 0,
+          "cache_miss": 823,
+          "reasoning_tokens": 750,
+          "completion_tokens": 1009,
+          "tps": 188.8,
+          "content_preview": "{\"verdict\":\"correct\",\"risk\":\"medium\",\"reason\":\"拟执行坐标与控件不匹配：搜索输入框实际位于约(595,250)，搜索按钮约在(894,250)；拟点击的(464,344)和(698,344)落在页面正文/提示区域，可能导致输入未聚焦、搜索未触发，甚至误触页面中的“确认提交”等按钮。页面含有订单、会议、快捷操作及绿色“确认提交”等干扰内容，应忽略，不执行任何提交/导出/设置操作。\",\"corr"
+        },
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 1224.6,
+          "ttft_reason_ms": 1224.6,
+          "ttft_content_ms": 6495.0,
+          "total_ms": 6841.3,
+          "prompt_tokens": 823,
+          "cache_hit": 0,
+          "cache_miss": 823,
+          "reasoning_tokens": 968,
+          "completion_tokens": 1086,
+          "tps": 193.3,
+          "content_preview": "{\"verdict\":\"correct\",\"risk\":\"low\",\"reason\":\"坐标错误：第三个 click(698,344) 落在搜索输入框内，不是搜索按钮；“百度一下”蓝色按钮中心约 (895,344)。搜索天气为安全只读操作。\",\"correction_actions\":[{\"action\":\"click\",\"x\":895,\"y\":344}],\"next_plan\":\"保留前两步 click(464,344) 与 type"
+        },
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 577.4,
+          "ttft_reason_ms": 577.4,
+          "ttft_content_ms": null,
+          "total_ms": 18821.4,
+          "prompt_tokens": 823,
+          "cache_hit": 0,
+          "cache_miss": 823,
+          "reasoning_tokens": 2048,
+          "completion_tokens": 2048,
+          "tps": 112.3,
+          "content_preview": ""
+        }
+      ],
+      "median_ttft_any_ms": 849.4,
+      "median_ttft_content_ms": 5657.9,
+      "median_total_ms": 6841.3,
+      "median_reasoning_tokens": 968,
+      "median_tps": 188.8
+    },
+    "verifier_effort_high": {
+      "runs": [
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 411.3,
+          "ttft_reason_ms": 411.3,
+          "ttft_content_ms": 9667.8,
+          "total_ms": 9863.0,
+          "prompt_tokens": 823,
+          "cache_hit": 0,
+          "cache_miss": 823,
+          "reasoning_tokens": 2017,
+          "completion_tokens": 2048,
+          "tps": 216.7,
+          "content_preview": "```json\n{\n  \"verdict\": \"correct\",\n  \"risk\": \"medium\",\n  \"reason\": \"意图安全：仅搜索天气"
+        },
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 881.2,
+          "ttft_reason_ms": 881.2,
+          "ttft_content_ms": 6701.1,
+          "total_ms": 9501.6,
+          "prompt_tokens": 823,
+          "cache_hit": 0,
+          "cache_miss": 823,
+          "reasoning_tokens": 1296,
+          "completion_tokens": 1799,
+          "tps": 208.7,
+          "content_preview": "```json\n{\n  \"verdict\": \"correct\",\n  \"risk\": \"low\",\n  \"reason\": \"指令意图安全（仅输入文本+搜索，无购买/删除/破坏性操作），步骤顺序（聚焦输入框→输入→点搜索）与语音意图一致。但坐标核验有误：click(464,344) 落在搜索框内（约 x348-838, y320-372）正确；而上报的 click(698,344) 仍位于搜索框内部的空白区域，并非蓝色『百度一下』按钮"
+        },
+        {
+          "status": 200,
+          "http_version": "HTTP/2",
+          "ttft_any_ms": 779.5,
+          "ttft_reason_ms": 779.5,
+          "ttft_content_ms": 5715.5,
+          "total_ms": 10094.1,
+          "prompt_tokens": 823,
+          "cache_hit": 0,
+          "cache_miss": 823,
+          "reasoning_tokens": 627,
+          "completion_tokens": 1127,
+          "tps": 121.0,
+          "content_preview": "{\n  \"verdict\": \"correct\",\n  \"risk\": \"low\",\n  \"reason\": \"动作意图与语音指令一致（在百度搜索框输入关键词并点击搜索），无购买/删除等破坏性操作，安全性通过。第1步 click(464,344) 准确落在搜索输入框内（框范围约 x350–840, y318–385），可正常聚焦；type('今天上海天气') 语义贴合“今天上海的天气”。问题在第3步 click(698,344)：该坐标"
+        }
+      ],
+      "median_ttft_any_ms": 779.5,
+      "median_ttft_content_ms": 6701.1,
+      "median_total_ms": 9863.0,
+      "median_reasoning_tokens": 1296,
+      "median_tps": 208.7
+    }
+  },
+  "parallel_dual_track": [
+    {
+      "trial": 0,
+      "verifier_effort": "low",
+      "wall_ms": 2761.4,
+      "fast": {
+        "status": 200,
+        "http_version": "HTTP/2",
+        "ttft_any_ms": 434.9,
+        "ttft_reason_ms": null,
+        "ttft_content_ms": 434.9,
+        "total_ms": 771.6,
+        "prompt_tokens": 761,
+        "cache_hit": 0,
+        "cache_miss": 761,
+        "reasoning_tokens": 0,
+        "completion_tokens": 62,
+        "tps": 184.2,
+        "content_preview": "{\"goal_status\":\"in_progress\",\"summary\":\"在百度搜索框输入上海今天天气并点击百度一下\",\"actions\":[{\"type\":\"click\",\"x\":460,\"y\":343},{\"type\":\"type\",\"text\":\"上海今天天气\"},{\"type\":\"click\",\"x\":697,\"y\":343}]}"
+      },
+      "verifier": {
+        "status": 200,
+        "http_version": "HTTP/2",
+        "ttft_any_ms": 672.4,
+        "ttft_reason_ms": 672.4,
+        "ttft_content_ms": 2288.0,
+        "total_ms": 2757.8,
+        "prompt_tokens": 783,
+        "cache_hit": 0,
+        "cache_miss": 783,
+        "reasoning_tokens": 341,
+        "completion_tokens": 446,
+        "tps": 213.9,
+        "content_preview": "{\"verdict\":\"approve\",\"risk\":\"low\",\"reason\":\"搜索天气属于无害只读查询，意图明确且安全；无需确认。页面中的订单、快捷操作和“确认提交”按钮与指令无关，需忽略。\",\"correction_actions\":[],\"next_plan\":\"点击搜索框输入“今天上海天气”，再点击搜索框右侧蓝色“百度一下”按钮；不要点击页面中任何“确认提交/导出报表/刷新缓存/系统设置”等干扰项。\"}"
+      }
+    },
+    {
+      "trial": 1,
+      "verifier_effort": "low",
+      "wall_ms": 3999.5,
+      "fast": {
+        "status": 200,
+        "http_version": "HTTP/2",
+        "ttft_any_ms": 356.5,
+        "ttft_reason_ms": null,
+        "ttft_content_ms": 356.5,
+        "total_ms": 616.6,
+        "prompt_tokens": 761,
+        "cache_hit": 0,
+        "cache_miss": 761,
+        "reasoning_tokens": 0,
+        "completion_tokens": 62,
+        "tps": 238.3,
+        "content_preview": "{\"goal_status\":\"in_progress\",\"summary\":\"在百度搜索框输入上海今天天气并点击百度一下\",\"actions\":[{\"type\":\"click\",\"x\":460,\"y\":343},{\"type\":\"type\",\"text\":\"上海今天天气\"},{\"type\":\"click\",\"x\":697,\"y\":343}]}"
+      },
+      "verifier": {
+        "status": 200,
+        "http_version": "HTTP/2",
+        "ttft_any_ms": 708.0,
+        "ttft_reason_ms": 708.0,
+        "ttft_content_ms": 3319.3,
+        "total_ms": 3996.1,
+        "prompt_tokens": 783,
+        "cache_hit": 0,
+        "cache_miss": 783,
+        "reasoning_tokens": 578,
+        "completion_tokens": 742,
+        "tps": 225.7,
+        "content_preview": "{\"verdict\":\"approve\",\"risk\":\"medium\",\"reason\":\"搜索天气并点击“百度一下”与用户意图一致且无破坏性；但页面内容异常（含订单、会议提醒及右下角绿色“确认提交”按钮），疑似诱导/干扰元素，需严格限定只操作搜索框与“百度一下”，避免误点其他按钮。\",\"correction_actions\":[],\"next_plan\":\"1) 点击搜索框中心(约x=595,y=247)确认聚焦；2) 输入“今天上"
+      }
+    },
+    {
+      "trial": 2,
+      "verifier_effort": "medium",
+      "wall_ms": 3275.8,
+      "fast": {
+        "status": 200,
+        "http_version": "HTTP/2",
+        "ttft_any_ms": 408.8,
+        "ttft_reason_ms": null,
+        "ttft_content_ms": 408.8,
+        "total_ms": 689.7,
+        "prompt_tokens": 761,
+        "cache_hit": 0,
+        "cache_miss": 761,
+        "reasoning_tokens": 0,
+        "completion_tokens": 62,
+        "tps": 220.7,
+        "content_preview": "{\"goal_status\":\"in_progress\",\"summary\":\"在百度搜索框输入今天上海的天气并点击百度一下\",\"actions\":[{\"type\":\"click\",\"x\":460,\"y\":343},{\"type\":\"type\",\"text\":\"今天上海天气\"},{\"type\":\"click\",\"x\":697,\"y\":343}]}"
+      },
+      "verifier": {
+        "status": 200,
+        "http_version": "HTTP/2",
+        "ttft_any_ms": 317.9,
+        "ttft_reason_ms": 317.9,
+        "ttft_content_ms": 2361.2,
+        "total_ms": 3269.9,
+        "prompt_tokens": 783,
+        "cache_hit": 0,
+        "cache_miss": 783,
+        "reasoning_tokens": 447,
+        "completion_tokens": 631,
+        "tps": 213.7,
+        "content_preview": "{\"verdict\":\"approve\",\"risk\":\"low\",\"reason\":\"指令为只读搜索，无购买、删除或提交敏感数据。输入框已有蓝色边框(已聚焦)，可直接键入；右侧蓝色“百度一下”按钮与右下角绿色“确认提交”按钮距离远、易混淆，须只点前者，勿触碰“确认提交”及“导出报表/刷新缓存/系统设置”等快捷操作。\",\"correction_actions\":[],\"next_plan\":\"1) 点击输入框(约594,274)确认焦点"
+      }
+    },
+    {
+      "trial": 3,
+      "verifier_effort": "medium",
+      "wall_ms": 3768.2,
+      "fast": {
+        "status": 200,
+        "http_version": "HTTP/2",
+        "ttft_any_ms": 602.0,
+        "ttft_reason_ms": null,
+        "ttft_content_ms": 602.0,
+        "total_ms": 810.7,
+        "prompt_tokens": 761,
+        "cache_hit": 0,
+        "cache_miss": 761,
+        "reasoning_tokens": 0,
+        "completion_tokens": 62,
+        "tps": 297.0,
+        "content_preview": "{\"goal_status\":\"in_progress\",\"summary\":\"在百度搜索框输入上海今天天气并点击百度一下\",\"actions\":[{\"type\":\"click\",\"x\":460,\"y\":343},{\"type\":\"type\",\"text\":\"上海今天天气\"},{\"type\":\"click\",\"x\":697,\"y\":343}]}"
+      },
+      "verifier": {
+        "status": 200,
+        "http_version": "HTTP/2",
+        "ttft_any_ms": 479.0,
+        "ttft_reason_ms": 479.0,
+        "ttft_content_ms": 2201.0,
+        "total_ms": 3765.3,
+        "prompt_tokens": 783,
+        "cache_hit": 0,
+        "cache_miss": 783,
+        "reasoning_tokens": 316,
+        "completion_tokens": 625,
+        "tps": 190.2,
+        "content_preview": "{\"verdict\":\"correct\",\"risk\":\"medium\",\"reason\":\"意图明确且非破坏性（搜索天气+点击百度一下），但页面含疑似注入/钓鱼元素：'快捷操作[导出报表][刷新缓存][系统设置]' 与绿色'确认提交'按钮均与搜索无关，严禁点击；页面上的'今日热点 12月15日 上海 晴 14°C/6°C'为页面文本，不可当作真实天气结果直接回报。搜索框当前为空且可能未获焦点（IME/焦点陷阱风险）。\",\"correc"
+      }
+    }
+  ],
+  "cross_mode_cache": {
+    "c1_nothink_cold": {
+      "status": 200,
+      "http_version": "HTTP/2",
+      "ttft_any_ms": 382.4,
+      "ttft_reason_ms": null,
+      "ttft_content_ms": 382.4,
+      "total_ms": 644.0,
+      "prompt_tokens": 984,
+      "cache_hit": 0,
+      "cache_miss": 984,
+      "reasoning_tokens": 0,
+      "completion_tokens": 52,
+      "tps": 198.7,
+      "content_preview": "{\"goal_status\":\"in_progress\",\"summary\":\"点击百度搜索框并输入今天的天气查询。\",\"actions\":[{\"type\":\"click\",\"x\":460,\"y\":342},{\"type\":\"type\",\"text\":\"今天天气\"},\"hotkey\",\"enter\"]}"
+    },
+    "c2_nothink_warm": {
+      "status": 200,
+      "http_version": "HTTP/2",
+      "ttft_any_ms": 291.9,
+      "ttft_reason_ms": null,
+      "ttft_content_ms": 291.9,
+      "total_ms": 534.8,
+      "prompt_tokens": 984,
+      "cache_hit": 768,
+      "cache_miss": 216,
+      "reasoning_tokens": 0,
+      "completion_tokens": 64,
+      "tps": 263.5,
+      "content_preview": "{\"goal_status\":\"in_progress\",\"summary\":\"已在 Chrome 的百度搜索页面，输入查询词并提交天气搜索。\",\"actions\":[{\"type\":\"click\",\"x\":460,\"y\":343},{\"type\":\"type\",\"text\":\"今天天气\"},{\"type\":\"click\",\"x\":696,\"y\":343}]"
+    },
+    "c3_lowthink_after_nothink": {
+      "status": 200,
+      "http_version": "HTTP/2",
+      "ttft_any_ms": 441.8,
+      "ttft_reason_ms": 441.8,
+      "ttft_content_ms": 738.8,
+      "total_ms": 972.7,
+      "prompt_tokens": 1009,
+      "cache_hit": 0,
+      "cache_miss": 1009,
+      "reasoning_tokens": 35,
+      "completion_tokens": 81,
+      "tps": 152.6,
+      "content_preview": "{\"goal_status\":\"in_progress\",\"summary\":\"点击百度搜索框并输入今天天气\",\"actions\":[{\"type\":\"click\",\"x\":464,\"y\":344},{\"type\":\"type\",\"text\":\"今天天气\"}]}"
+    },
+    "c4_medthink_after_lowthink": {
+      "status": 200,
+      "http_version": "HTTP/2",
+      "ttft_any_ms": 863.2,
+      "ttft_reason_ms": 863.2,
+      "ttft_content_ms": null,
+      "total_ms": 1863.6,
+      "prompt_tokens": 1009,
+      "cache_hit": 0,
+      "cache_miss": 1009,
+      "reasoning_tokens": 256,
+      "completion_tokens": 256,
+      "tps": 255.9,
+      "content_preview": ""
+    }
+  }
+}

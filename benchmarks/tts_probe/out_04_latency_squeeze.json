@@ -1,0 +1,303 @@
+{
+  "gt": {
+    "search_input_norm": [
+      453,
+      316
+    ],
+    "search_btn_norm": [
+      707,
+      316
+    ],
+    "confirm_btn_norm": [
+      824,
+      828
+    ],
+    "order_id": "DS-2026-94821"
+  },
+  "prompt_schema_audit": [
+    {
+      "label": "current_prompt_no_schema",
+      "prompt_chars": 3382,
+      "prompt_tokens": 982,
+      "ttft_ms": 616.4
+    },
+    {
+      "label": "current_prompt_plus_schema",
+      "prompt_chars": 3382,
+      "prompt_tokens": 1496,
+      "ttft_ms": 851.9
+    },
+    {
+      "label": "compact_prompt_no_schema",
+      "prompt_chars": 1402,
+      "prompt_tokens": 441,
+      "ttft_ms": 622.7
+    },
+    {
+      "label": "compact_prompt_plus_schema",
+      "prompt_chars": 1402,
+      "prompt_tokens": 955,
+      "ttft_ms": 589.0
+    },
+    {
+      "label": "compact_prompt_plus_thought_schema",
+      "prompt_chars": 1402,
+      "prompt_tokens": 969,
+      "ttft_ms": 763.0
+    }
+  ],
+  "thought_ordering": [
+    {
+      "label": "current_prompt_current_schema",
+      "trial": 0,
+      "prompt_tokens": 2114,
+      "hit_tokens": 1408,
+      "comp_tokens": 164,
+      "ttft_ms": 1209.5,
+      "first_action_ms": 1353.7,
+      "total_ms": 1859.4,
+      "early_save_ms": 505.7,
+      "ops": [
+        "annotate_box",
+        "click",
+        "type_text",
+        "click"
+      ],
+      "say": "已框出搜索框，输入上海天气并回车，再点 SEARCH。",
+      "thought": ""
+    },
+    {
+      "label": "current_prompt_current_schema",
+      "trial": 1,
+      "prompt_tokens": 2114,
+      "hit_tokens": 1920,
+      "comp_tokens": 164,
+      "ttft_ms": 1414.0,
+      "first_action_ms": 1497.3,
+      "total_ms": 1746.9,
+      "early_save_ms": 249.6,
+      "ops": [
+        "annotate_box",
+        "click",
+        "type_text",
+        "click"
+      ],
+      "say": "已框出搜索框，输入上海天气并回车，再点 SEARCH。",
+      "thought": ""
+    },
+    {
+      "label": "compact_actions_first_with_thought",
+      "trial": 0,
+      "prompt_tokens": 1586,
+      "hit_tokens": 896,
+      "comp_tokens": 133,
+      "ttft_ms": 1215.1,
+      "first_action_ms": 1216.0,
+      "total_ms": 1654.4,
+      "early_save_ms": 438.4,
+      "ops": [
+        "annotate_box",
+        "click",
+        "type_text",
+        "click"
+      ],
+      "say": "已框出搜索框并搜索上海天气",
+      "thought": "框选搜索框，输入并回车，再点搜索"
+    },
+    {
+      "label": "compact_actions_first_with_thought",
+      "trial": 1,
+      "prompt_tokens": 1586,
+      "hit_tokens": 1408,
+      "comp_tokens": 147,
+      "ttft_ms": 1068.2,
+      "first_action_ms": 1144.9,
+      "total_ms": 1547.1,
+      "early_save_ms": 402.2,
+      "ops": [
+        "annotate_box",
+        "click",
+        "type_text",
+        "click"
+      ],
+      "say": "已框出搜索框并搜索上海天气",
+      "thought": "框选搜索框，输入并回车，再点搜索"
+    },
+    {
+      "label": "compact_thought_first_control",
+      "trial": 0,
+      "prompt_tokens": 1585,
+      "hit_tokens": 384,
+      "comp_tokens": 151,
+      "ttft_ms": 1105.1,
+      "first_action_ms": 1537.7,
+      "total_ms": 1634.7,
+      "early_save_ms": 97.1,
+      "ops": [
+        "annotate_box",
+        "click",
+        "type_text",
+        "click"
+      ],
+      "say": "先框出搜索框并输入上海天气",
+      "thought": "先框出搜索框，再点击输入并回车，最后点SEARCH"
+    },
+    {
+      "label": "compact_thought_first_control",
+      "trial": 1,
+      "prompt_tokens": 1585,
+      "hit_tokens": 1408,
+      "comp_tokens": 152,
+      "ttft_ms": 1083.3,
+      "first_action_ms": 1526.6,
+      "total_ms": 2082.9,
+      "early_save_ms": 556.3,
+      "ops": [
+        "annotate_box",
+        "click",
+        "type_text",
+        "click"
+      ],
+      "say": "先框出搜索框并输入上海天气",
+      "thought": "先框选搜索框，点击输入上海天气并回车，再点SEARCH"
+    }
+  ],
+  "vision_squeeze": [
+    {
+      "label": "1280x800_q75",
+      "res": "1280x800",
+      "jpeg_q": 75,
+      "kb": 32.4,
+      "encode_ms": 4.14,
+      "prompt_tokens": 1648,
+      "est_image_tokens": 677,
+      "hit_tokens": 896,
+      "ttft_ms": 1374.0,
+      "first_action_ms": 1665.2,
+      "total_ms": 1782.8,
+      "err_search_norm": 0.0,
+      "err_confirm_norm": 0.0,
+      "ocr_order_id_ok": true
+    },
+    {
+      "label": "1280x800_q65",
+      "res": "1280x800",
+      "jpeg_q": 65,
+      "kb": 30.2,
+      "encode_ms": 3.69,
+      "prompt_tokens": 1648,
+      "est_image_tokens": 677,
+      "hit_tokens": 896,
+      "ttft_ms": 1353.6,
+      "first_action_ms": 1354.2,
+      "total_ms": 1486.2,
+      "err_search_norm": 0.0,
+      "err_confirm_norm": 0.0,
+      "ocr_order_id_ok": true
+    },
+    {
+      "label": "1280x720_force720p_q75",
+      "res": "1280x720",
+      "jpeg_q": 75,
+      "kb": 32.5,
+      "encode_ms": 3.2,
+      "prompt_tokens": 1588,
+      "est_image_tokens": 617,
+      "hit_tokens": 1280,
+      "ttft_ms": 1215.7,
+      "first_action_ms": 1229.9,
+      "total_ms": 1249.6,
+      "err_search_norm": 2.0,
+      "err_confirm_norm": 60.0,
+      "ocr_order_id_ok": true
+    },
+    {
+      "label": "1280x720_force720p_q65",
+      "res": "1280x720",
+      "jpeg_q": 65,
+      "kb": 30.2,
+      "encode_ms": 2.99,
+      "prompt_tokens": 1588,
+      "est_image_tokens": 617,
+      "hit_tokens": 896,
+      "ttft_ms": 1353.3,
+      "first_action_ms": 1353.9,
+      "total_ms": 2174.9,
+      "err_search_norm": 2.0,
+      "err_confirm_norm": 1.4,
+      "ocr_order_id_ok": true
+    },
+    {
+      "label": "1024x640_q75",
+      "res": "1024x640",
+      "jpeg_q": 75,
+      "kb": 22.2,
+      "encode_ms": 1.99,
+      "prompt_tokens": 1424,
+      "est_image_tokens": 453,
+      "hit_tokens": 896,
+      "ttft_ms": 1007.6,
+      "first_action_ms": 1182.8,
+      "total_ms": 1453.0,
+      "err_search_norm": 2.0,
+      "err_confirm_norm": 16.0,
+      "ocr_order_id_ok": true
+    }
+  ],
+  "burst_intervals": [
+    {
+      "scenario": "fast_ui_120ms",
+      "interval_ms": 150,
+      "wall_ms": 325.1,
+      "frames_sampled": 3,
+      "frames_kept": 1,
+      "diff_mad": 3.588,
+      "has_collage": false
+    },
+    {
+      "scenario": "fast_ui_120ms",
+      "interval_ms": 250,
+      "wall_ms": 526.3,
+      "frames_sampled": 3,
+      "frames_kept": 1,
+      "diff_mad": 3.588,
+      "has_collage": false
+    },
+    {
+      "scenario": "slow_page_450ms",
+      "interval_ms": 150,
+      "wall_ms": 154.4,
+      "frames_sampled": 2,
+      "frames_kept": 1,
+      "diff_mad": 0.0,
+      "has_collage": false
+    },
+    {
+      "scenario": "slow_page_450ms",
+      "interval_ms": 250,
+      "wall_ms": 265.8,
+      "frames_sampled": 2,
+      "frames_kept": 1,
+      "diff_mad": 0.0,
+      "has_collage": false
+    },
+    {
+      "scenario": "static_no_change",
+      "interval_ms": 150,
+      "wall_ms": 155.2,
+      "frames_sampled": 2,
+      "frames_kept": 1,
+      "diff_mad": 0.0,
+      "has_collage": false
+    },
+    {
+      "scenario": "static_no_change",
+      "interval_ms": 250,
+      "wall_ms": 265.7,
+      "frames_sampled": 2,
+      "frames_kept": 1,
+      "diff_mad": 0.0,
+      "has_collage": false
+    }
+  ]
+}

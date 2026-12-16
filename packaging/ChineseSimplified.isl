@@ -1,0 +1,93 @@
+﻿; Simplified Chinese localization for Inno Setup 6 (UTF-8 with BOM)
+; Bundled in-repo so local Windows builds and GitHub Actions windows-latest work identically.
+
+[LangOptions]
+LanguageName=简体中文
+LanguageID=$0804
+LanguageCodePage=936
+DialogFontName=Microsoft YaHei UI
+DialogFontSize=9
+WelcomeFontName=Microsoft YaHei UI
+WelcomeFontSize=12
+TitleFontName=Microsoft YaHei UI
+TitleFontSize=24
+CopyrightFontName=Microsoft YaHei UI
+CopyrightFontSize=9
+
+[Messages]
+SetupAppTitle=安装向导
+SetupWindowTitle=安装 - %1
+UninstallAppTitle=卸载
+UninstallAppFullTitle=%1 卸载程序
+InformationTitle=信息
+ConfirmTitle=确认
+ErrorTitle=错误
+SetupLdrStartupMessage=即将安装 %1，是否继续？
+LdrCannotCreateTemp=无法创建临时文件，安装已中止。
+LdrCannotExecTemp=无法在临时目录中执行文件，安装已中止。
+ButtonBack=< 上一步(&B)
+ButtonNext=下一步(&N) >
+ButtonInstall=安装(&I)
+ButtonOK=确定
+ButtonCancel=取消
+ButtonYes=是(&Y)
+ButtonYesToAll=全是(&A)
+ButtonNo=否(&N)
+ButtonNoToAll=全否(&O)
+ButtonFinish=完成(&F)
+ButtonBrowse=浏览(&R)...
+ButtonWizardBrowse=浏览(&R)...
+ButtonNewFolder=新建文件夹(&M)
+WelcomeLabel1=欢迎使用 [name] 安装向导
+WelcomeLabel2=本向导将在您的电脑上安装 [name/ver]。%n%n安装完成后双击图标即可直接打开设置面板填入 DeepSeek API Key 使用，无需配置 Python 环境。
+ClickNext=单击“下一步”继续，或单击“取消”退出安装向导。
+WizardSelectDir=选择目标位置
+SelectDirDesc=您想将 [name] 安装在什么位置？
+SelectDirLabel3=安装程序将把 [name] 安装在以下文件夹中。
+SelectDirBrowseLabel=单击“下一步”继续。如果要选择其他文件夹，请单击“浏览”。
+DiskSpaceGBLabel=至少需要 [gb] GB 可用磁盘空间。
+DiskSpaceMBLabel=至少需要 [mb] MB 可用磁盘空间。
+WizardSelectTasks=选择附加任务
+SelectTasksDesc=您希望安装程序执行哪些附加任务？
+SelectTasksLabel2=选择安装 [name] 时希望执行的附加任务，然后单击“下一步”。
+WizardReady=准备安装
+ReadyLabel1=安装程序现已准备好开始在您的电脑上安装 [name]。
+ReadyLabel2a=单击“安装”继续此安装程序，如果要查看或更改任何设置，请单击“上一步”。
+ReadyMemoDir=目标位置:
+ReadyMemoTasks=附加任务:
+WizardPreparing=正在准备安装
+PreparingDesc=安装程序正在准备在您的电脑上安装 [name]。
+ApplicationsFound=检测到以下应用程序正在使用需要更新的文件，建议允许安装程序自动关闭它们。
+ApplicationsFound2=检测到以下应用程序正在使用需要更新的文件，建议允许安装程序自动关闭它们。安装完成后将由您手动重新打开。
+CloseApplications=自动关闭应用程序(&A)
+DontCloseApplications=不关闭应用程序(&D)
+WizardInstalling=正在安装
+InstallingLabel=安装程序正在您的电脑上安装 [name]，请稍候。
+FinishedHeadingLabel=[name] 安装完成
+FinishedLabelNoIcons=安装程序已在您的电脑上安装 [name]。
+FinishedLabel=安装程序已在您的电脑上安装 [name]。您可以选择通过已创建的快捷方式启动此应用。
+ClickFinish=单击“完成”退出安装向导。
+RunEntryShellExec=运行 %1
+UninstallStatusLabel=正在从您的电脑中移除 %1，请稍候...
+UninstalledAll=%1 已成功从您的电脑中移除。
+UninstalledMost=%1 卸载完成，但部分用户数据或文件夹可能需要手动清理。
+ConfirmUninstall=您确定要完全移除 %1 及其所有组件吗？
+ExitSetupTitle=退出安装程序
+ExitSetupMessage=安装尚未完成。如果现在退出，程序将不会被安装。%n%n您确定要退出安装程序吗？
+AboutSetupMenuItem=关于安装程序(&A)...
+StatusClosingApplications=正在关闭正在运行的程序...
+StatusExtractFiles=正在提取并复制程序文件...
+StatusCreateIcons=正在创建快捷方式...
+StatusCreateIniEntries=正在写入配置项...
+StatusCreateRegistryEntries=正在注册卸载信息...
+StatusRegisterFiles=正在注册组件...
+StatusSavingUninstall=正在保存卸载信息...
+StatusRunProgram=正在完成安装...
+StatusRollback=正在回滚更改...
+
+[CustomMessages]
+AdditionalIcons=快捷方式:
+CreateDesktopIcon=创建桌面快捷方式(&D)
+LaunchProgram=立即启动 %1
+UninstallProgram=卸载 %1
+KeepOrRemoveUserData=是否同时删除您的个人数据（API 密钥 .env、设置、运行日志与历史会话记录）？%n%n位置：%1%n%n建议选择“否”，以便将来重新安装时保留您的密钥与历史记录。

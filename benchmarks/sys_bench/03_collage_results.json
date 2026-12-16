@@ -1,0 +1,687 @@
+{
+  "input_shape": [
+    1600,
+    2560,
+    4
+  ],
+  "frame_diff": {
+    "numpy_stride8_mad": {
+      "sample_shape": [
+        200,
+        320
+      ],
+      "mean_ms": 0.7146,
+      "p95_ms": 1.04,
+      "mad_changed": 0.0056,
+      "mad_identical": 0.0
+    },
+    "numpy_stride16_mad": {
+      "sample_shape": [
+        100,
+        160
+      ],
+      "mean_ms": 0.184,
+      "p95_ms": 0.2405,
+      "mad_changed": 0.006,
+      "mad_identical": 0.0
+    },
+    "numpy_stride32_mad": {
+      "sample_shape": [
+        50,
+        80
+      ],
+      "mean_ms": 0.0519,
+      "p95_ms": 0.0568,
+      "mad_changed": 0.0093,
+      "mad_identical": 0.0
+    },
+    "numpy_stride16_cached_prev": {
+      "mean_ms": 0.1266,
+      "p95_ms": 0.1498
+    },
+    "opencv_nearest_160x100_absdiff": {
+      "mean_ms": 17.3489,
+      "p95_ms": 20.8662
+    }
+  },
+  "pipeline_comparison_1536x864_jpeg80": {
+    "1x1": {
+      "pil_pure": {
+        "mean_ms": 35.89,
+        "p95_ms": 36.91,
+        "min_ms": 35.06,
+        "size_kb": 84.0
+      },
+      "numpy_pil": {
+        "mean_ms": 49.22,
+        "p95_ms": 50.96,
+        "min_ms": 47.44,
+        "size_kb": 84.0
+      },
+      "opencv_linear": {
+        "mean_ms": 20.98,
+        "p95_ms": 21.74,
+        "min_ms": 20.28,
+        "size_kb": 92.7
+      },
+      "opencv_area": {
+        "mean_ms": 23.62,
+        "p95_ms": 25.18,
+        "min_ms": 21.91,
+        "size_kb": 88.1
+      },
+      "opencv_cached_tiles": {
+        "mean_ms": 2.71,
+        "p95_ms": 2.8,
+        "min_ms": 2.66,
+        "size_kb": 88.1
+      }
+    },
+    "1x2": {
+      "pil_pure": {
+        "mean_ms": 56.06,
+        "p95_ms": 81.62,
+        "min_ms": 47.92,
+        "size_kb": 89.3
+      },
+      "numpy_pil": {
+        "mean_ms": 76.92,
+        "p95_ms": 78.99,
+        "min_ms": 75.82,
+        "size_kb": 89.3
+      },
+      "opencv_linear": {
+        "mean_ms": 42.41,
+        "p95_ms": 49.83,
+        "min_ms": 37.56,
+        "size_kb": 103.2
+      },
+      "opencv_area": {
+        "mean_ms": 54.0,
+        "p95_ms": 67.25,
+        "min_ms": 45.12,
+        "size_kb": 95.4
+      },
+      "opencv_cached_tiles": {
+        "mean_ms": 2.77,
+        "p95_ms": 2.92,
+        "min_ms": 2.64,
+        "size_kb": 95.4
+      }
+    },
+    "1x3": {
+      "pil_pure": {
+        "mean_ms": 60.74,
+        "p95_ms": 77.39,
+        "min_ms": 53.31,
+        "size_kb": 94.2
+      },
+      "numpy_pil": {
+        "mean_ms": 112.48,
+        "p95_ms": 149.8,
+        "min_ms": 96.35,
+        "size_kb": 94.2
+      },
+      "opencv_linear": {
+        "mean_ms": 56.72,
+        "p95_ms": 62.18,
+        "min_ms": 53.58,
+        "size_kb": 113.0
+      },
+      "opencv_area": {
+        "mean_ms": 57.33,
+        "p95_ms": 61.33,
+        "min_ms": 55.17,
+        "size_kb": 101.7
+      },
+      "opencv_cached_tiles": {
+        "mean_ms": 2.96,
+        "p95_ms": 4.0,
+        "min_ms": 2.78,
+        "size_kb": 101.7
+      }
+    },
+    "2x2": {
+      "pil_pure": {
+        "mean_ms": 86.64,
+        "p95_ms": 91.51,
+        "min_ms": 83.12,
+        "size_kb": 105.3
+      },
+      "numpy_pil": {
+        "mean_ms": 164.66,
+        "p95_ms": 183.35,
+        "min_ms": 147.09,
+        "size_kb": 105.3
+      },
+      "opencv_linear": {
+        "mean_ms": 75.04,
+        "p95_ms": 80.88,
+        "min_ms": 70.41,
+        "size_kb": 129.0
+      },
+      "opencv_area": {
+        "mean_ms": 88.42,
+        "p95_ms": 101.03,
+        "min_ms": 77.77,
+        "size_kb": 115.0
+      },
+      "opencv_cached_tiles": {
+        "mean_ms": 3.09,
+        "p95_ms": 3.73,
+        "min_ms": 2.92,
+        "size_kb": 115.0
+      }
+    },
+    "2x3": {
+      "pil_pure": {
+        "mean_ms": 105.24,
+        "p95_ms": 121.69,
+        "min_ms": 95.83,
+        "size_kb": 109.4
+      },
+      "numpy_pil": {
+        "mean_ms": 189.08,
+        "p95_ms": 221.86,
+        "min_ms": 169.2,
+        "size_kb": 109.4
+      },
+      "opencv_linear": {
+        "mean_ms": 103.79,
+        "p95_ms": 110.05,
+        "min_ms": 97.86,
+        "size_kb": 140.3
+      },
+      "opencv_area": {
+        "mean_ms": 118.0,
+        "p95_ms": 134.51,
+        "min_ms": 110.97,
+        "size_kb": 121.4
+      },
+      "opencv_cached_tiles": {
+        "mean_ms": 3.05,
+        "p95_ms": 3.6,
+        "min_ms": 2.86,
+        "size_kb": 121.4
+      }
+    },
+    "3x3": {
+      "pil_pure": {
+        "mean_ms": 147.13,
+        "p95_ms": 156.99,
+        "min_ms": 133.98,
+        "size_kb": 121.1
+      },
+      "numpy_pil": {
+        "mean_ms": 272.15,
+        "p95_ms": 297.99,
+        "min_ms": 245.91,
+        "size_kb": 121.1
+      },
+      "opencv_linear": {
+        "mean_ms": 148.15,
+        "p95_ms": 170.98,
+        "min_ms": 138.88,
+        "size_kb": 164.3
+      },
+      "opencv_area": {
+        "mean_ms": 192.58,
+        "p95_ms": 214.38,
+        "min_ms": 178.05,
+        "size_kb": 136.3
+      },
+      "opencv_cached_tiles": {
+        "mean_ms": 3.1,
+        "p95_ms": 3.56,
+        "min_ms": 2.77,
+        "size_kb": 136.3
+      }
+    }
+  },
+  "res_format_matrix": {
+    "1280x720": {
+      "1x1": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 21.19,
+          "p95_ms": 25.06,
+          "min_ms": 19.3,
+          "size_kb": 61.3
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 19.52,
+          "p95_ms": 21.21,
+          "min_ms": 18.09,
+          "size_kb": 72.5
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 52.99,
+          "p95_ms": 59.1,
+          "min_ms": 50.04,
+          "size_kb": 30.4
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 50.93,
+          "p95_ms": 53.1,
+          "min_ms": 49.27,
+          "size_kb": 34.8
+        }
+      },
+      "2x2": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 69.67,
+          "p95_ms": 74.51,
+          "min_ms": 65.19,
+          "size_kb": 82.7
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 70.26,
+          "p95_ms": 78.32,
+          "min_ms": 63.58,
+          "size_kb": 98.3
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 104.08,
+          "p95_ms": 109.0,
+          "min_ms": 98.99,
+          "size_kb": 46.0
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 112.04,
+          "p95_ms": 139.97,
+          "min_ms": 101.5,
+          "size_kb": 52.9
+        }
+      },
+      "3x3": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 146.29,
+          "p95_ms": 157.08,
+          "min_ms": 139.13,
+          "size_kb": 107.1
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 142.22,
+          "p95_ms": 160.82,
+          "min_ms": 136.0,
+          "size_kb": 128.2
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 194.1,
+          "p95_ms": 236.13,
+          "min_ms": 174.67,
+          "size_kb": 59.8
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 304.62,
+          "p95_ms": 434.91,
+          "min_ms": 196.48,
+          "size_kb": 69.2
+        }
+      }
+    },
+    "1280x800_16x10": {
+      "1x1": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 19.34,
+          "p95_ms": 20.64,
+          "min_ms": 18.73,
+          "size_kb": 62.2
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 20.22,
+          "p95_ms": 21.26,
+          "min_ms": 19.57,
+          "size_kb": 73.2
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 63.83,
+          "p95_ms": 71.92,
+          "min_ms": 60.29,
+          "size_kb": 31.6
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 64.11,
+          "p95_ms": 69.07,
+          "min_ms": 59.78,
+          "size_kb": 36.3
+        }
+      },
+      "2x2": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 75.42,
+          "p95_ms": 83.79,
+          "min_ms": 67.7,
+          "size_kb": 89.2
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 73.53,
+          "p95_ms": 78.29,
+          "min_ms": 68.64,
+          "size_kb": 106.2
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 118.11,
+          "p95_ms": 129.67,
+          "min_ms": 109.57,
+          "size_kb": 47.9
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 116.3,
+          "p95_ms": 130.8,
+          "min_ms": 108.68,
+          "size_kb": 54.6
+        }
+      },
+      "3x3": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 157.04,
+          "p95_ms": 167.65,
+          "min_ms": 150.5,
+          "size_kb": 113.2
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 220.81,
+          "p95_ms": 390.04,
+          "min_ms": 153.79,
+          "size_kb": 135.6
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 250.68,
+          "p95_ms": 323.23,
+          "min_ms": 204.54,
+          "size_kb": 63.4
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 238.23,
+          "p95_ms": 385.13,
+          "min_ms": 185.06,
+          "size_kb": 73.0
+        }
+      }
+    },
+    "1536x864": {
+      "1x1": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 45.47,
+          "p95_ms": 65.9,
+          "min_ms": 24.61,
+          "size_kb": 79.7
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 32.26,
+          "p95_ms": 47.13,
+          "min_ms": 24.45,
+          "size_kb": 92.7
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 99.76,
+          "p95_ms": 173.32,
+          "min_ms": 72.93,
+          "size_kb": 38.8
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 85.64,
+          "p95_ms": 106.26,
+          "min_ms": 73.75,
+          "size_kb": 44.4
+        },
+        "pil_webp_q80_m0": {
+          "mean_ms": 73.03,
+          "p95_ms": 103.33,
+          "min_ms": 59.46,
+          "size_kb": 51.5
+        },
+        "pil_webp_q80_m4": {
+          "mean_ms": 245.53,
+          "p95_ms": 356.87,
+          "min_ms": 141.64,
+          "size_kb": 40.2
+        }
+      },
+      "2x2": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 118.36,
+          "p95_ms": 198.71,
+          "min_ms": 76.38,
+          "size_kb": 109.9
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 107.68,
+          "p95_ms": 198.17,
+          "min_ms": 74.51,
+          "size_kb": 129.0
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 164.35,
+          "p95_ms": 224.07,
+          "min_ms": 137.56,
+          "size_kb": 59.0
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 140.3,
+          "p95_ms": 178.15,
+          "min_ms": 126.56,
+          "size_kb": 67.2
+        },
+        "pil_webp_q80_m0": {
+          "mean_ms": 106.6,
+          "p95_ms": 116.74,
+          "min_ms": 103.31,
+          "size_kb": 68.2
+        },
+        "pil_webp_q80_m4": {
+          "mean_ms": 211.75,
+          "p95_ms": 242.37,
+          "min_ms": 183.98,
+          "size_kb": 53.6
+        }
+      },
+      "3x3": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 157.28,
+          "p95_ms": 175.59,
+          "min_ms": 143.24,
+          "size_kb": 137.2
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 154.5,
+          "p95_ms": 167.85,
+          "min_ms": 141.35,
+          "size_kb": 164.3
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 218.35,
+          "p95_ms": 246.75,
+          "min_ms": 199.53,
+          "size_kb": 78.4
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 217.82,
+          "p95_ms": 258.08,
+          "min_ms": 196.08,
+          "size_kb": 90.8
+        },
+        "pil_webp_q80_m0": {
+          "mean_ms": 182.05,
+          "p95_ms": 201.11,
+          "min_ms": 163.34,
+          "size_kb": 83.6
+        },
+        "pil_webp_q80_m4": {
+          "mean_ms": 278.17,
+          "p95_ms": 323.45,
+          "min_ms": 252.57,
+          "size_kb": 67.4
+        }
+      }
+    },
+    "1536x960_16x10": {
+      "1x1": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 24.05,
+          "p95_ms": 28.46,
+          "min_ms": 22.24,
+          "size_kb": 85.7
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 24.61,
+          "p95_ms": 27.77,
+          "min_ms": 22.65,
+          "size_kb": 99.0
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 121.15,
+          "p95_ms": 210.7,
+          "min_ms": 81.2,
+          "size_kb": 41.2
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 87.27,
+          "p95_ms": 106.73,
+          "min_ms": 75.84,
+          "size_kb": 47.3
+        }
+      },
+      "2x2": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 76.39,
+          "p95_ms": 86.36,
+          "min_ms": 68.89,
+          "size_kb": 119.1
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 70.29,
+          "p95_ms": 74.29,
+          "min_ms": 67.17,
+          "size_kb": 140.2
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 152.97,
+          "p95_ms": 179.32,
+          "min_ms": 129.73,
+          "size_kb": 63.6
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 136.97,
+          "p95_ms": 152.61,
+          "min_ms": 129.49,
+          "size_kb": 72.5
+        }
+      },
+      "3x3": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 161.61,
+          "p95_ms": 181.36,
+          "min_ms": 150.88,
+          "size_kb": 156.5
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 158.86,
+          "p95_ms": 236.68,
+          "min_ms": 144.83,
+          "size_kb": 185.8
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 214.63,
+          "p95_ms": 244.84,
+          "min_ms": 198.85,
+          "size_kb": 83.3
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 243.27,
+          "p95_ms": 267.44,
+          "min_ms": 223.83,
+          "size_kb": 95.3
+        }
+      }
+    },
+    "1920x1080": {
+      "1x1": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 24.85,
+          "p95_ms": 25.98,
+          "min_ms": 23.94,
+          "size_kb": 111.0
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 28.9,
+          "p95_ms": 34.37,
+          "min_ms": 24.75,
+          "size_kb": 129.4
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 103.75,
+          "p95_ms": 110.51,
+          "min_ms": 96.72,
+          "size_kb": 50.8
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 114.32,
+          "p95_ms": 151.14,
+          "min_ms": 102.04,
+          "size_kb": 58.8
+        }
+      },
+      "2x2": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 87.82,
+          "p95_ms": 108.1,
+          "min_ms": 77.19,
+          "size_kb": 155.0
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 80.06,
+          "p95_ms": 87.66,
+          "min_ms": 76.22,
+          "size_kb": 182.8
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 184.48,
+          "p95_ms": 213.33,
+          "min_ms": 165.25,
+          "size_kb": 81.8
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 176.23,
+          "p95_ms": 187.66,
+          "min_ms": 168.79,
+          "size_kb": 93.5
+        }
+      },
+      "3x3": {
+        "cv2_jpeg_q70": {
+          "mean_ms": 174.39,
+          "p95_ms": 180.25,
+          "min_ms": 170.92,
+          "size_kb": 185.7
+        },
+        "cv2_jpeg_q80": {
+          "mean_ms": 178.55,
+          "p95_ms": 188.19,
+          "min_ms": 166.65,
+          "size_kb": 220.9
+        },
+        "cv2_webp_q70": {
+          "mean_ms": 280.64,
+          "p95_ms": 409.27,
+          "min_ms": 251.75,
+          "size_kb": 102.8
+        },
+        "cv2_webp_q80": {
+          "mean_ms": 445.23,
+          "p95_ms": 690.24,
+          "min_ms": 280.27,
+          "size_kb": 118.4
+        }
+      }
+    }
+  },
+  "stage_breakdown_1x1_1536x864": {
+    "resize_linear_ms": 34.5,
+    "draw_overlay_ms": 1.55,
+    "encode_jpeg80_ms": 3.58,
+    "encode_jpeg80_kb": 90.6,
+    "encode_webp80_ms": 72.32,
+    "encode_webp80_kb": 43.0
+  }
+}

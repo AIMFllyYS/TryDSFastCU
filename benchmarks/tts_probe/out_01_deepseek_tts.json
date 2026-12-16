@@ -1,0 +1,555 @@
+{
+  "endpoint_discovery": {
+    "/v1/audio/speech": {
+      "status": 404,
+      "body": "{\"error\":{\"message\":\"Not Found (request_id: 236b8470-5eef-405a-a046-759e68756d22)\",\"type\":\"not_found_error\",\"param\":null,\"code\":\"not_found_error\"}}"
+    },
+    "/v1/tools/tts (wav)": {
+      "text": "好的，收到。",
+      "chars": 6,
+      "voice_id": "stella",
+      "format": "wav",
+      "status": 200,
+      "http_version": "HTTP/2",
+      "headers": {
+        "content-type": "audio/wav"
+      },
+      "ttfb_ms": 1159.0,
+      "ttfa_ms": 1295.4,
+      "total_ms": 1692.0,
+      "chunk_count": 19,
+      "first_chunks_ms_bytes": [
+        [
+          1295.4,
+          4096
+        ],
+        [
+          1295.5,
+          4096
+        ],
+        [
+          1295.5,
+          4096
+        ],
+        [
+          1537.7,
+          4096
+        ],
+        [
+          1537.7,
+          4096
+        ],
+        [
+          1537.8,
+          4096
+        ],
+        [
+          1537.8,
+          4096
+        ],
+        [
+          1632.9,
+          4096
+        ]
+      ],
+      "audio": {
+        "valid_wav": true,
+        "channels": 1,
+        "sampwidth_bytes": 2,
+        "sample_rate": 24000,
+        "nframes": 2147483647,
+        "duration_ms": 89478485.3,
+        "rms": 2546.3,
+        "bytes": 76844
+      }
+    }
+  },
+  "phrases": [
+    {
+      "text": "好，我先打开浏览器帮你查天气",
+      "chars": 14,
+      "voice_id": "stella",
+      "format": "pcm",
+      "status": 200,
+      "http_version": "HTTP/2",
+      "headers": {
+        "content-type": "audio/pcm; rate=24000; encoding=signed-integer; bits=16; channels=1"
+      },
+      "ttfb_ms": 1446.4,
+      "ttfa_ms": 1456.2,
+      "total_ms": 2457.9,
+      "chunk_count": 39,
+      "first_chunks_ms_bytes": [
+        [
+          1456.2,
+          4096
+        ],
+        [
+          1456.3,
+          4096
+        ],
+        [
+          1551.2,
+          4096
+        ],
+        [
+          1551.2,
+          4096
+        ],
+        [
+          1551.3,
+          4096
+        ],
+        [
+          1551.3,
+          4096
+        ],
+        [
+          1794.5,
+          4096
+        ],
+        [
+          1794.5,
+          4096
+        ]
+      ],
+      "audio": {
+        "bytes": 157440,
+        "n_samples_int16": 78720,
+        "duration_ms_at_24k": 3280.0,
+        "rms": 3351.5,
+        "is_riff_header": false
+      }
+    },
+    {
+      "text": "好，我先打开浏览器帮你查天气",
+      "chars": 14,
+      "voice_id": "stella",
+      "format": "wav",
+      "status": 200,
+      "http_version": "HTTP/2",
+      "headers": {
+        "content-type": "audio/wav"
+      },
+      "ttfb_ms": 1982.3,
+      "ttfa_ms": 1982.4,
+      "total_ms": 2431.7,
+      "chunk_count": 41,
+      "first_chunks_ms_bytes": [
+        [
+          1982.4,
+          4096
+        ],
+        [
+          1982.4,
+          4096
+        ],
+        [
+          1984.2,
+          4096
+        ],
+        [
+          1996.6,
+          4096
+        ],
+        [
+          2001.7,
+          4096
+        ],
+        [
+          2001.7,
+          4096
+        ],
+        [
+          2032.5,
+          4096
+        ],
+        [
+          2032.5,
+          4096
+        ]
+      ],
+      "audio": {
+        "valid_wav": true,
+        "channels": 1,
+        "sampwidth_bytes": 2,
+        "sample_rate": 24000,
+        "nframes": 2147483647,
+        "duration_ms": 89478485.3,
+        "rms": 3302.0,
+        "bytes": 165164
+      }
+    },
+    {
+      "text": "好，我先打开浏览器帮你查天气",
+      "chars": 14,
+      "voice_id": "tide",
+      "format": "pcm",
+      "status": 200,
+      "http_version": "HTTP/2",
+      "headers": {
+        "content-type": "audio/pcm; rate=24000; encoding=signed-integer; bits=16; channels=1"
+      },
+      "ttfb_ms": 1762.0,
+      "ttfa_ms": 1762.1,
+      "total_ms": 2635.8,
+      "chunk_count": 35,
+      "first_chunks_ms_bytes": [
+        [
+          1762.1,
+          4096
+        ],
+        [
+          1762.1,
+          4096
+        ],
+        [
+          1762.1,
+          4096
+        ],
+        [
+          1971.5,
+          4096
+        ],
+        [
+          1971.5,
+          4096
+        ],
+        [
+          1971.6,
+          4096
+        ],
+        [
+          1971.6,
+          4096
+        ],
+        [
+          1981.2,
+          4096
+        ]
+      ],
+      "audio": {
+        "bytes": 140160,
+        "n_samples_int16": 70080,
+        "duration_ms_at_24k": 2920.0,
+        "rms": 2811.4,
+        "is_riff_header": false
+      }
+    },
+    {
+      "text": "后台已核实无误",
+      "chars": 7,
+      "voice_id": "stella",
+      "format": "pcm",
+      "status": 200,
+      "http_version": "HTTP/2",
+      "headers": {
+        "content-type": "audio/pcm; rate=24000; encoding=signed-integer; bits=16; channels=1"
+      },
+      "ttfb_ms": 1422.4,
+      "ttfa_ms": 1422.5,
+      "total_ms": 1786.3,
+      "chunk_count": 22,
+      "first_chunks_ms_bytes": [
+        [
+          1422.5,
+          4096
+        ],
+        [
+          1422.5,
+          4096
+        ],
+        [
+          1422.7,
+          4096
+        ],
+        [
+          1427.5,
+          4096
+        ],
+        [
+          1427.5,
+          4096
+        ],
+        [
+          1427.5,
+          4096
+        ],
+        [
+          1427.5,
+          4096
+        ],
+        [
+          1519.6,
+          4096
+        ]
+      ],
+      "audio": {
+        "bytes": 86400,
+        "n_samples_int16": 43200,
+        "duration_ms_at_24k": 1800.0,
+        "rms": 3314.5,
+        "is_riff_header": false
+      }
+    },
+    {
+      "text": "后台已核实无误",
+      "chars": 7,
+      "voice_id": "stella",
+      "format": "wav",
+      "status": 200,
+      "http_version": "HTTP/2",
+      "headers": {
+        "content-type": "audio/wav"
+      },
+      "ttfb_ms": 1379.1,
+      "ttfa_ms": 1379.1,
+      "total_ms": 1859.4,
+      "chunk_count": 22,
+      "first_chunks_ms_bytes": [
+        [
+          1379.1,
+          4096
+        ],
+        [
+          1379.2,
+          4096
+        ],
+        [
+          1379.2,
+          4096
+        ],
+        [
+          1834.3,
+          4096
+        ],
+        [
+          1838.1,
+          4096
+        ],
+        [
+          1838.1,
+          4096
+        ],
+        [
+          1838.2,
+          4096
+        ],
+        [
+          1838.2,
+          4096
+        ]
+      ],
+      "audio": {
+        "valid_wav": true,
+        "channels": 1,
+        "sampwidth_bytes": 2,
+        "sample_rate": 24000,
+        "nframes": 2147483647,
+        "duration_ms": 89478485.3,
+        "rms": 3210.0,
+        "bytes": 88364
+      }
+    },
+    {
+      "text": "检测到弹窗遮挡，我先帮你按 Esc 关掉再继续。",
+      "chars": 24,
+      "voice_id": "stella",
+      "format": "pcm",
+      "status": 200,
+      "http_version": "HTTP/2",
+      "headers": {
+        "content-type": "audio/pcm; rate=24000; encoding=signed-integer; bits=16; channels=1"
+      },
+      "ttfb_ms": 1758.1,
+      "ttfa_ms": 1758.1,
+      "total_ms": 2542.4,
+      "chunk_count": 46,
+      "first_chunks_ms_bytes": [
+        [
+          1758.1,
+          4096
+        ],
+        [
+          1758.1,
+          4096
+        ],
+        [
+          1758.2,
+          4096
+        ],
+        [
+          1831.0,
+          4096
+        ],
+        [
+          1831.0,
+          4096
+        ],
+        [
+          2075.2,
+          4096
+        ],
+        [
+          2075.2,
+          4096
+        ],
+        [
+          2261.7,
+          4096
+        ]
+      ],
+      "audio": {
+        "bytes": 188160,
+        "n_samples_int16": 94080,
+        "duration_ms_at_24k": 3920.0,
+        "rms": 3673.6,
+        "is_riff_header": false
+      }
+    },
+    {
+      "text": "Opening browser to check today's weather.",
+      "chars": 41,
+      "voice_id": "stella",
+      "format": "pcm",
+      "status": 200,
+      "http_version": "HTTP/2",
+      "headers": {
+        "content-type": "audio/pcm; rate=24000; encoding=signed-integer; bits=16; channels=1"
+      },
+      "ttfb_ms": 1574.7,
+      "ttfa_ms": 1574.7,
+      "total_ms": 2770.9,
+      "chunk_count": 27,
+      "first_chunks_ms_bytes": [
+        [
+          1574.7,
+          4096
+        ],
+        [
+          1574.7,
+          4096
+        ],
+        [
+          1574.8,
+          4096
+        ],
+        [
+          1630.9,
+          4096
+        ],
+        [
+          1864.4,
+          4096
+        ],
+        [
+          1864.4,
+          4096
+        ],
+        [
+          1890.1,
+          4096
+        ],
+        [
+          1890.1,
+          4096
+        ]
+      ],
+      "audio": {
+        "bytes": 109440,
+        "n_samples_int16": 54720,
+        "duration_ms_at_24k": 2280.0,
+        "rms": 3573.9,
+        "is_riff_header": false
+      }
+    },
+    {
+      "text": "正在打开 Chrome 搜索 DeepSeek 文档，请稍等。",
+      "chars": 31,
+      "voice_id": "stella",
+      "format": "pcm",
+      "status": 200,
+      "http_version": "HTTP/2",
+      "headers": {
+        "content-type": "audio/pcm; rate=24000; encoding=signed-integer; bits=16; channels=1"
+      },
+      "ttfb_ms": 1473.2,
+      "ttfa_ms": 1546.7,
+      "total_ms": 2346.6,
+      "chunk_count": 46,
+      "first_chunks_ms_bytes": [
+        [
+          1546.7,
+          4096
+        ],
+        [
+          1546.8,
+          4096
+        ],
+        [
+          1546.8,
+          4096
+        ],
+        [
+          1597.0,
+          4096
+        ],
+        [
+          1597.2,
+          4096
+        ],
+        [
+          1597.2,
+          4096
+        ],
+        [
+          1830.9,
+          4096
+        ],
+        [
+          1830.9,
+          4096
+        ]
+      ],
+      "audio": {
+        "bytes": 186240,
+        "n_samples_int16": 93120,
+        "duration_ms_at_24k": 3880.0,
+        "rms": 3816.1,
+        "is_riff_header": false
+      }
+    }
+  ],
+  "parallel_3way_fast_verifier_tts": {
+    "wall_ms": 4039.8,
+    "fast": {
+      "ttft_ms": 2172.85,
+      "first_action_ms": 2523.69,
+      "total_ms": 2686.63,
+      "ops": [
+        "click",
+        "type_text"
+      ]
+    },
+    "verifier": {
+      "status": "approve",
+      "ttft_reason_ms": 2522.78,
+      "ttft_content_ms": 3054.92,
+      "total_ms": 3279.08,
+      "reasoning_tokens": 77
+    },
+    "tts": {
+      "status": 200,
+      "ttfa_ms": 3066.9,
+      "total_ms": 4037.2,
+      "audio": {
+        "bytes": 182400,
+        "n_samples_int16": 91200,
+        "duration_ms_at_24k": 3800.0,
+        "rms": 3131.0,
+        "is_riff_header": false
+      }
+    }
+  },
+  "warmup_ms": 3618.65
+}

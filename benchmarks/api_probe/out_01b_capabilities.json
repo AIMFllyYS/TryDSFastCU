@@ -1,0 +1,428 @@
+{
+  "vision_deepseek-flash": {
+    "status": 200,
+    "latency_ms": 1412.3,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": true,
+    "reasoning_chars": 528,
+    "reasoning_preview": "1.  **Identify the user's question:** The user wants to know the text on the blue search button. They ask for a brief re",
+    "content": "",
+    "usage": {
+      "prompt_tokens": 275,
+      "completion_tokens": 128,
+      "total_tokens": 403,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 128
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 275
+    }
+  },
+  "vision_deepseek-chat": {
+    "status": 200,
+    "latency_ms": 733.5,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": false,
+    "reasoning_chars": 0,
+    "reasoning_preview": "",
+    "content": "百度一下",
+    "usage": {
+      "prompt_tokens": 249,
+      "completion_tokens": 2,
+      "total_tokens": 251,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 249
+    }
+  },
+  "vision_deepseek-reasoner": {
+    "status": 200,
+    "latency_ms": 805.4,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": true,
+    "reasoning_chars": 486,
+    "reasoning_preview": "1.  **Identify the user's question:** The user wants to know the text on the blue search button in the provided image. T",
+    "content": "",
+    "usage": {
+      "prompt_tokens": 275,
+      "completion_tokens": 128,
+      "total_tokens": 403,
+      "prompt_tokens_details": {
+        "cached_tokens": 128
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 128
+      },
+      "prompt_cache_hit_tokens": 128,
+      "prompt_cache_miss_tokens": 147
+    }
+  },
+  "vision_deepseek-v4-pro": {
+    "status": 200,
+    "latency_ms": 2694.5,
+    "resolved_model": "deepseek-v4-pro",
+    "has_reasoning": true,
+    "reasoning_chars": 577,
+    "reasoning_preview": "We need answer user asks \"What text is on the blue search button? Reply briefly.\" But no image actually available? User ",
+    "content": "",
+    "usage": {
+      "prompt_tokens": 100,
+      "completion_tokens": 128,
+      "total_tokens": 228,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 128
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 100
+    }
+  },
+  "think_default (no params)": {
+    "status": 200,
+    "latency_ms": 1449.2,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": true,
+    "reasoning_chars": 388,
+    "reasoning_preview": "We need answer two short bullets. Diagnose why: modal popup intercepted focus, click landed on overlay/modal not search ",
+    "content": "- The click at (890, 372) was intercepted by the modal’s overlay/focus trap, so the search box never received focus; typing and Enter went to the modal instead of the search form.\n- Recovery: dismiss the modal first (Esc or its close button), confirm the search box is focused, then retype and press Enter.",
+    "usage": {
+      "prompt_tokens": 85,
+      "completion_tokens": 155,
+      "total_tokens": 240,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 83
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 85
+    }
+  },
+  "think_thinking=disabled": {
+    "status": 200,
+    "latency_ms": 664.9,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": false,
+    "reasoning_chars": 0,
+    "reasoning_preview": "",
+    "content": "- **Why:** The click at (890, 372) hit the modal's overlay/backdrop instead of the search box, so focus stayed trapped in the modal and the typed text + Enter went nowhere (or were swallowed by the modal).\n- **Next action:** Dismiss the modal first (press `Esc`, or click its Close/× button), verify the overlay is gone, then re-click the search box, retype, and submit.",
+    "usage": {
+      "prompt_tokens": 59,
+      "completion_tokens": 92,
+      "total_tokens": 151,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 59
+    }
+  },
+  "think_reasoning_effort=none": {
+    "status": 200,
+    "latency_ms": 639.3,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": false,
+    "reasoning_chars": 0,
+    "reasoning_preview": "",
+    "content": "- **Diagnosis:** The click at (890, 372) didn't actually focus the search box—the modal popup intercepted the click/focus, so the typed text and Enter went to the modal (or nowhere), and no navigation occurred.\n- **Recovery:** Dismiss the modal first (click its close/OK button or press Escape), then re-verify the search box has focus before retyping and submitting.",
+    "usage": {
+      "prompt_tokens": 59,
+      "completion_tokens": 89,
+      "total_tokens": 148,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 59
+    }
+  },
+  "think_reasoning_effort=minimal": {
+    "status": 200,
+    "latency_ms": 1079.5,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": true,
+    "reasoning_chars": 364,
+    "reasoning_preview": "We need answer concise 2 bullets. Need diagnose: click coordinates likely hit modal overlay/popup not search box; focus ",
+    "content": "- The click at (890, 372) landed on/under the modal overlay or popup, so the search box never received focus; the typed text and Enter went to the modal instead of the page search.\n- Recovery: dismiss the modal first (Close button or Escape), confirm the search box has focus, then re-enter “today weather” and press Enter.",
+    "usage": {
+      "prompt_tokens": 85,
+      "completion_tokens": 156,
+      "total_tokens": 241,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 79
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 85
+    }
+  },
+  "think_reasoning_effort=low": {
+    "status": 200,
+    "latency_ms": 1896.5,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": true,
+    "reasoning_chars": 379,
+    "reasoning_preview": "We need answer concise 2 bullets. Need diagnose why focus intercepted modal, next recovery action. Need mention click ta",
+    "content": "- **Diagnosis:** The click at (890, 372) landed on/behind a modal overlay, so focus never reached the search box; typing and Enter went to the modal or inert page instead of submitting the search.\n- **Recovery:** Dismiss the modal first (click its Close button or press `Esc`), confirm the search box has focus, then retype `today weather` and press Enter.",
+    "usage": {
+      "prompt_tokens": 85,
+      "completion_tokens": 170,
+      "total_tokens": 255,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 82
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 85
+    }
+  },
+  "think_thinking=enabled + effort=low": {
+    "status": 200,
+    "latency_ms": 1130.7,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": true,
+    "reasoning_chars": 283,
+    "reasoning_preview": "We need answer two short bullets. Need diagnose why clicked focus intercepted by modal popup, so typing went nowhere or ",
+    "content": "- The click at (890, 372) was intercepted by the modal popup, so the search box never received focus and the typed text/Enter didn’t trigger navigation.\n- Next: dismiss the modal (press Esc or click its close button), confirm the search box is focused, then retype “today weather” and press Enter.",
+    "usage": {
+      "prompt_tokens": 85,
+      "completion_tokens": 129,
+      "total_tokens": 214,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 58
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 85
+    }
+  },
+  "think_reasoning_effort=medium": {
+    "status": 200,
+    "latency_ms": 1912.6,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": true,
+    "reasoning_chars": 468,
+    "reasoning_preview": "We need answer two short bullets. Diagnose why: click at coordinates landed on modal overlay/backdrop or obscured search",
+    "content": "- **Diagnosis:** The click at (890, 372) hit the modal popup/overlay rather than the search box; the modal trapped focus, so the typed text and Enter never reached the search field/page.\n- **Recovery:** Dismiss the modal first (press Esc or click its Close button), confirm the search box is visible and focused, then retry typing “today weather” and pressing Enter.",
+    "usage": {
+      "prompt_tokens": 85,
+      "completion_tokens": 183,
+      "total_tokens": 268,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 95
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 85
+    }
+  },
+  "think_thinking=enabled + effort=medium": {
+    "status": 200,
+    "latency_ms": 1444.6,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": true,
+    "reasoning_chars": 277,
+    "reasoning_preview": "We need answer 2 short bullets. Need diagnose why: click at coordinates hit modal overlay/intercept focus, typing went t",
+    "content": "- The click at (890, 372) landed on the modal overlay/popup, so the search box never received focus; typing and Enter went to the modal instead of the page search.\n- Recovery: dismiss the modal (press Esc or click its close button), confirm the search box is focused, then retype and submit.",
+    "usage": {
+      "prompt_tokens": 85,
+      "completion_tokens": 128,
+      "total_tokens": 213,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 59
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 85
+    }
+  },
+  "think_reasoning_effort=high": {
+    "status": 200,
+    "latency_ms": 2040.0,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": true,
+    "reasoning_chars": 1151,
+    "reasoning_preview": "We need answer. Need diagnose why and next recovery action. Scenario: desktop agent clicked (890,372) focus search box, ",
+    "content": "- The modal overlay was on top of (890, 372), so the click hit the modal/backdrop instead of the search box; typed text and Enter went to the modal/non-target and no navigation occurred.\n- Recovery: dismiss the modal first (Esc or its close button), verify it is gone, then refocus the search box via a reliable selector/accessibility target, confirm focus, and retype/submit.",
+    "usage": {
+      "prompt_tokens": 85,
+      "completion_tokens": 335,
+      "total_tokens": 420,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 246
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 85
+    }
+  },
+  "think_deepseek-chat (alias)": {
+    "status": 200,
+    "latency_ms": 1183.2,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": false,
+    "reasoning_chars": 0,
+    "reasoning_preview": "",
+    "content": "- **Diagnosis:** The click at (890, 372) landed on the modal overlay rather than the search box, so focus never reached the input—keystrokes went to the modal (or nowhere), and Enter didn't trigger search submission/navigation.\n- **Recovery:** Dismiss the modal first (click its close/OK button or press Esc), verify the search box is focused (e.g., check for caret/highlight), then retype the query and press Enter.",
+    "usage": {
+      "prompt_tokens": 59,
+      "completion_tokens": 102,
+      "total_tokens": 161,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 59
+    }
+  },
+  "think_deepseek-chat + thinking=enabled": {
+    "status": 200,
+    "latency_ms": 1540.1,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": true,
+    "reasoning_chars": 315,
+    "reasoning_preview": "We need answer concise two bullets. Need diagnose: click coordinates hit modal overlay? Focus intercepted. Next recovery",
+    "content": "- The click at (890, 372) landed on/behind the modal overlay, so focus never reached the search box and Enter had no effect.\n- Dismiss the modal first (press Esc or click its close button), verify the overlay is gone, then re-focus the search box and retry the query.",
+    "usage": {
+      "prompt_tokens": 85,
+      "completion_tokens": 128,
+      "total_tokens": 213,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 61
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 85
+    }
+  },
+  "vthink_vision + thinking=disabled": {
+    "status": 200,
+    "latency_ms": 452.9,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": false,
+    "reasoning_chars": 0,
+    "reasoning_preview": "",
+    "content": "百度一下",
+    "usage": {
+      "prompt_tokens": 249,
+      "completion_tokens": 2,
+      "total_tokens": 251,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 249
+    }
+  },
+  "vthink_vision + effort=none": {
+    "status": 200,
+    "latency_ms": 600.6,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": false,
+    "reasoning_chars": 0,
+    "reasoning_preview": "",
+    "content": "百度一下",
+    "usage": {
+      "prompt_tokens": 249,
+      "completion_tokens": 2,
+      "total_tokens": 251,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 249
+    }
+  },
+  "vthink_vision + effort=low": {
+    "status": 200,
+    "latency_ms": 817.6,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": true,
+    "reasoning_chars": 374,
+    "reasoning_preview": "1.  **Identify the user's question:** The user wants to know the text on the blue search button.\n2.  **Locate the blue s",
+    "content": "百度一下",
+    "usage": {
+      "prompt_tokens": 275,
+      "completion_tokens": 101,
+      "total_tokens": 376,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 98
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 275
+    }
+  },
+  "vthink_vision + effort=medium": {
+    "status": 200,
+    "latency_ms": 961.7,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": true,
+    "reasoning_chars": 693,
+    "reasoning_preview": "1.  **Identify the user's question:** The user wants to know the text on the \"blue search button\" in the image. They ask",
+    "content": "百度一下",
+    "usage": {
+      "prompt_tokens": 275,
+      "completion_tokens": 179,
+      "total_tokens": 454,
+      "prompt_tokens_details": {
+        "cached_tokens": 128
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 176
+      },
+      "prompt_cache_hit_tokens": 128,
+      "prompt_cache_miss_tokens": 147
+    }
+  },
+  "vthink_vision + effort=high": {
+    "status": 200,
+    "latency_ms": 2245.6,
+    "resolved_model": "deepseek-flash",
+    "has_reasoning": true,
+    "reasoning_chars": 871,
+    "reasoning_preview": "1.  **Identify the user's question:** The user wants to know the text on the \"blue search button\".\n\n2.  **Locate the rel",
+    "content": "百度一下",
+    "usage": {
+      "prompt_tokens": 275,
+      "completion_tokens": 232,
+      "total_tokens": 507,
+      "prompt_tokens_details": {
+        "cached_tokens": 128
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 229
+      },
+      "prompt_cache_hit_tokens": 128,
+      "prompt_cache_miss_tokens": 147
+    }
+  },
+  "files_api_list": {
+    "status": 200,
+    "body": "{\"object\":\"list\",\"data\":[],\"has_more\":false}"
+  }
+}

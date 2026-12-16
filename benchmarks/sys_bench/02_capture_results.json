@@ -1,0 +1,142 @@
+{
+  "screen": {
+    "width": 2560,
+    "height": 1600
+  },
+  "mode": "non-intrusive-readonly",
+  "mss": {
+    "n": 40,
+    "shape": [
+      1600,
+      2560,
+      4
+    ],
+    "mean_ms": 24.954,
+    "p50_ms": 24.384,
+    "p95_ms": 27.752,
+    "min_ms": 23.441,
+    "max_ms": 28.848,
+    "fps_equiv": 40.1,
+    "cpu_pct_1core": 40.8,
+    "monitor": {
+      "left": 0,
+      "top": 0,
+      "width": 2560,
+      "height": 1600,
+      "is_primary": true,
+      "name": "Generic PnP Monitor",
+      "unique_id": "\\\\?\\DISPLAY#BOE0D55#5&78450be&0&UID512#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}"
+    },
+    "mean_pixel_val": 248.22,
+    "is_all_black": false
+  },
+  "bitblt_srccopy_copy": {
+    "n": 40,
+    "shape": [
+      1600,
+      2560,
+      4
+    ],
+    "mean_ms": 28.067,
+    "p50_ms": 28.351,
+    "p95_ms": 32.461,
+    "min_ms": 23.899,
+    "max_ms": 34.842,
+    "fps_equiv": 35.6,
+    "cpu_pct_1core": 41.7,
+    "copy": true,
+    "label": "SRCCOPY_copy",
+    "mean_pixel_val": 248.22,
+    "is_all_black": false
+  },
+  "bitblt_srccopy_view": {
+    "n": 40,
+    "shape": [
+      1600,
+      2560,
+      4
+    ],
+    "mean_ms": 21.484,
+    "p50_ms": 21.155,
+    "p95_ms": 26.285,
+    "min_ms": 19.586,
+    "max_ms": 26.554,
+    "fps_equiv": 46.5,
+    "cpu_pct_1core": 27.3,
+    "copy": false,
+    "label": "SRCCOPY_view",
+    "mean_pixel_val": 248.22,
+    "is_all_black": false
+  },
+  "bitblt_captureblt_copy": {
+    "n": 40,
+    "shape": [
+      1600,
+      2560,
+      4
+    ],
+    "mean_ms": 26.103,
+    "p50_ms": 25.569,
+    "p95_ms": 30.424,
+    "min_ms": 23.684,
+    "max_ms": 30.763,
+    "fps_equiv": 38.3,
+    "cpu_pct_1core": 37.4,
+    "copy": true,
+    "label": "CAPTUREBLT_copy",
+    "mean_pixel_val": 248.22,
+    "is_all_black": false
+  },
+  "printwindow_desktop": {
+    "n": 10,
+    "shape": [
+      1600,
+      2560,
+      4
+    ],
+    "mean_ms": 0.012,
+    "p50_ms": 0.012,
+    "p95_ms": 0.028,
+    "min_ms": 0.002,
+    "max_ms": 0.028,
+    "fps_equiv": 82169.3,
+    "cpu_pct_1core": 0.0,
+    "ok_count": 0,
+    "mean_pixel_val": 0.0,
+    "is_all_black": true
+  },
+  "dxgi_bettercam": {
+    "available": true,
+    "device_info": "Device[0]:<Device Name:NVIDIA GeForce RTX 5060 Laptop GPU Dedicated VRAM:7899Mb VendorId:4318>\n",
+    "output_info": "Device[0] Output[0]: Res:(2560, 1600) Rot:0 Primary:True\n",
+    "error": "COMError: (-2005270524, '\u6307\u5b9a\u7684\u8bbe\u5907\u63a5\u53e3\u6216\u529f\u80fd\u7ea7\u522b\u5728\u6b64\u7cfb\u7edf\u4e0a\u4e0d\u53d7\u652f\u6301\u3002', (None, None, None, 0, None))"
+  },
+  "dxgi_dxcam": {
+    "available": true,
+    "device_info": "Device[0]:<Device Name:NVIDIA GeForce RTX 5060 Laptop GPU Dedicated VRAM:7899Mb VendorId:4318>\n",
+    "output_info": "Device[0] Output[0]: Res:(2560, 1600) Rot:0 Primary:True\n",
+    "error": "COMError: (-2005270524, '\u6307\u5b9a\u7684\u8bbe\u5907\u63a5\u53e3\u6216\u529f\u80fd\u7ea7\u522b\u5728\u6b64\u7cfb\u7edf\u4e0a\u4e0d\u53d7\u652f\u6301\u3002', (None, None, None, 0, None))"
+  },
+  "wda_api_hidden": {
+    "hidden_solid_top_level": {
+      "hwnd_created": true,
+      "visible_window_shown": false,
+      "affinity_before": "0x0",
+      "set_0x11_ok": true,
+      "set_0x11_last_error": 0,
+      "readback_after_0x11": "0x11",
+      "reset_to_0x0_ok": true,
+      "readback_after_reset": "0x0"
+    },
+    "hidden_layered_transparent_overlay": {
+      "hwnd_created": true,
+      "visible_window_shown": false,
+      "affinity_before": "0x0",
+      "set_0x11_ok": true,
+      "set_0x11_last_error": 0,
+      "readback_after_0x11": "0x11",
+      "reset_to_0x0_ok": true,
+      "readback_after_reset": "0x0"
+    }
+  }
+}

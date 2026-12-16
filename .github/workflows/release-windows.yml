@@ -1,0 +1,152 @@
+name: Release Windows Installer
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 0.1.0; leave blank to read pyproject.toml)"
+        required: false
+        default: ""
+      create_release:
+        description: "Publish GitHub Release with Setup.exe attached"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-installer:
+    name: Build & Verify Windows Setup.exe
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Setup Python 3.13
+        shell: pwsh
+        run: uv python install 3.13
+
+      - name: Sync dependencies (+dev, +build)
+        shell: pwsh
+        run: |
+          $env:UV_LINK_MODE = "copy"
+          uv sync --python 3.13 --extra dev --extra build
+
+      - name: Lint (ruff) & Offline Test Suite
+        shell: pwsh
+        run: |
+          uv run ruff check src tests packaging
+          $env:QT_QPA_PLATFORM = "offscreen"
+          uv run pytest -v
+
+      - name: Resolve version
+        id: meta
+        shell: pwsh
+        run: |
+          $ver = "${{ inputs.version }}"
+          if ([string]::IsNullOrWhiteSpace($ver) -and "${{ github.ref_type }}" -eq "tag") {
+            $ver = "${{ github.ref_name }}".TrimStart('v', 'V')
+          }
+          if ([string]::IsNullOrWhiteSpace($ver)) {
+            $raw = Get-Content -LiteralPath "pyproject.toml" -Raw -Encoding UTF8
+            if ($raw -match '(?m)^version\s*=\s*"([^"]+)"') { $ver = $Matches[1].Trim() } else { $ver = "0.1.0" }
+          }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved release version: $ver"
+
+      - name: Build Windows Setup.exe & Portable ZIP
+        shell: pwsh
+        run: |
+          .\scripts\build_installer.ps1 -Version "${{ steps.meta.outputs.version }}" -SkipSync -IndexUrl "https://pypi.org/simple/"
+
+      - name: Secret Hygiene Check on dist/
+        shell: pwsh
+        run: |
+          $envFiles = Get-ChildItem -Path "dist" -Recurse -Force -Filter ".env" -ErrorAction SilentlyContinue
+          if ($envFiles) { throw "Found unexpected .env in dist!" }
+          Write-Host "Secret hygiene check passed."
+
+      - name: Silent Install -> Clean-PATH Offscreen Smoke -> Silent Uninstall
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          $setupExe = (Resolve-Path "dist\TryDeepSeekFastComputerUse-Setup-$ver-win64.exe").Path
+          $installDir = Join-Path $env:RUNNER_TEMP "ci_install_try_ds"
+          $appDataDir = Join-Path $env:RUNNER_TEMP "ci_local_appdata"
+          $smokeJson  = Join-Path $env:RUNNER_TEMP "ci_smoke.json"
+          New-Item -ItemType Directory -Path $appDataDir -Force | Out-Null
+
+          $p = Start-Process -FilePath $setupExe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=`"`" /DIR=`"$installDir`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Silent install failed with exit code $($p.ExitCode)" }
+
+          $exe = Join-Path $installDir "TryDeepSeekFastComputerUse.exe"
+          $marker = Join-Path $installDir ".installed"
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Installed exe missing: $exe" }
+          if (-not (Test-Path -LiteralPath $marker)) { throw "Installed marker missing: $marker" }
+
+          # Launch installed exe with stripped PATH (no Python/uv) and isolated LOCALAPPDATA
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = $exe
+          $psi.Arguments = "--smoke-offscreen --dry-run --smoke-out `"$smokeJson`""
+          $psi.WorkingDirectory = $env:RUNNER_TEMP
+          $psi.UseShellExecute = $false
+          $psi.EnvironmentVariables["PATH"] = "C:\Windows\System32;C:\Windows;C:\Windows\System32\Wbem"
+          $psi.EnvironmentVariables["QT_QPA_PLATFORM"] = "offscreen"
+          $psi.EnvironmentVariables["LOCALAPPDATA"] = $appDataDir
+          $psi.EnvironmentVariables.Remove("DEEPSEEK_API_KEY")
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          $proc.WaitForExit(30000) | Out-Null
+          if ($proc.ExitCode -ne 0) { throw "Installed exe offscreen smoke failed (rc=$($proc.ExitCode))" }
+
+          $res = Get-Content -LiteralPath $smokeJson -Raw -Encoding UTF8 | ConvertFrom-Json
+          Write-Host "Smoke result: $($res | ConvertTo-Json -Compress)"
+          if (-not $res.ok -or -not $res.frozen -or $res.is_portable -ne $false) {
+            throw "Unexpected smoke assertions: ok=$($res.ok) frozen=$($res.frozen) is_portable=$($res.is_portable)"
+          }
+
+          $unins = Join-Path $installDir "unins000.exe"
+          $u = Start-Process -FilePath $unins -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "Silent uninstall failed with exit code $($u.ExitCode)" }
+          Write-Host "Silent install + clean-PATH smoke + silent uninstall PASSED!"
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TryDeepSeekFastComputerUse-win64-v${{ steps.meta.outputs.version }}
+          path: |
+            dist/TryDeepSeekFastComputerUse-Setup-${{ steps.meta.outputs.version }}-win64.exe
+            dist/TryDeepSeekFastComputerUse-Portable-win64.zip
+            dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.create_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.meta.outputs.version }}
+          name: TryDeepSeekFastComputerUse v${{ steps.meta.outputs.version }}
+          files: |
+            dist/TryDeepSeekFastComputerUse-Setup-${{ steps.meta.outputs.version }}-win64.exe
+            dist/TryDeepSeekFastComputerUse-Portable-win64.zip
+            dist/SHA256SUMS.txt
+          body: |
+            ## TryDeepSeekFastComputerUse v${{ steps.meta.outputs.version }} (Windows 64-bit)
+
+            ### 下载与安装（推荐所有普通用户）
+            1. 下载单个安装程序 **`TryDeepSeekFastComputerUse-Setup-${{ steps.meta.outputs.version }}-win64.exe`**。
+            2. 双击安装（免管理员权限，自动创建桌面与开始菜单图标，覆盖升级自动保留您的 API Key 与历史记录）。
+            3. 打开应用后，在首页设置面板填入您的 DeepSeek API Key 点击「保存到 `.env`」，即可点「开启正式流式模式 (`Ctrl+Alt+S`)」语音/文字控屏！
+
+            > **首次运行提示**：由于安装包暂未购买商业代码签名证书，Windows Defender SmartScreen 首次打开时可能会提示“Windows 已保护你的电脑”，点击 **「更多信息」→「仍要运行」** 即可正常安装。
+
+            > 开发者也可下载 `TryDeepSeekFastComputerUse-Portable-win64.zip` 绿色便携版。

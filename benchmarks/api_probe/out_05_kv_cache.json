@@ -1,0 +1,156 @@
+{
+  "strategy_A_append_collage": [
+    {
+      "turn": 1,
+      "status": 200,
+      "ttft_ms": 1072.3,
+      "total_ms": 1367.8,
+      "prompt_tokens": 1061,
+      "hit_tokens": 0,
+      "miss_tokens": 1061,
+      "hit_ratio": 0.0,
+      "completion_tokens": 65
+    },
+    {
+      "turn": 2,
+      "status": 200,
+      "ttft_ms": 1387.8,
+      "total_ms": 1985.6,
+      "prompt_tokens": 1959,
+      "hit_tokens": 1024,
+      "miss_tokens": 935,
+      "hit_ratio": 0.523,
+      "completion_tokens": 85
+    },
+    {
+      "turn": 3,
+      "status": 200,
+      "ttft_ms": 827.9,
+      "total_ms": 1127.7,
+      "prompt_tokens": 2874,
+      "hit_tokens": 1920,
+      "miss_tokens": 954,
+      "hit_ratio": 0.668,
+      "completion_tokens": 68
+    },
+    {
+      "turn": 4,
+      "status": 200,
+      "ttft_ms": 1064.2,
+      "total_ms": 1473.9,
+      "prompt_tokens": 3778,
+      "hit_tokens": 2816,
+      "miss_tokens": 962,
+      "hit_ratio": 0.745,
+      "completion_tokens": 68
+    }
+  ],
+  "strategy_B_append_delta": [
+    {
+      "turn": 1,
+      "status": 200,
+      "ttft_ms": 520.9,
+      "total_ms": 987.7,
+      "prompt_tokens": 1061,
+      "hit_tokens": 0,
+      "miss_tokens": 1061,
+      "hit_ratio": 0.0,
+      "completion_tokens": 72
+    },
+    {
+      "turn": 2,
+      "status": 200,
+      "ttft_ms": 475.2,
+      "total_ms": 726.1,
+      "prompt_tokens": 1744,
+      "hit_tokens": 1024,
+      "miss_tokens": 720,
+      "hit_ratio": 0.587,
+      "completion_tokens": 65
+    },
+    {
+      "turn": 3,
+      "status": 200,
+      "ttft_ms": 481.1,
+      "total_ms": 699.9,
+      "prompt_tokens": 2417,
+      "hit_tokens": 1792,
+      "miss_tokens": 625,
+      "hit_ratio": 0.741,
+      "completion_tokens": 61
+    },
+    {
+      "turn": 4,
+      "status": 200,
+      "ttft_ms": 464.3,
+      "total_ms": 1183.4,
+      "prompt_tokens": 3092,
+      "hit_tokens": 2432,
+      "miss_tokens": 660,
+      "hit_ratio": 0.787,
+      "completion_tokens": 59
+    }
+  ],
+  "strategy_C_mutate_collage": [
+    {
+      "turn": 1,
+      "status": 200,
+      "ttft_ms": 625.3,
+      "total_ms": 1011.9,
+      "prompt_tokens": 1062,
+      "hit_tokens": 0,
+      "miss_tokens": 1062,
+      "hit_ratio": 0.0,
+      "completion_tokens": 72
+    },
+    {
+      "turn": 2,
+      "status": 200,
+      "ttft_ms": 444.7,
+      "total_ms": 768.3,
+      "prompt_tokens": 1399,
+      "hit_tokens": 256,
+      "miss_tokens": 1143,
+      "hit_ratio": 0.183,
+      "completion_tokens": 55
+    },
+    {
+      "turn": 3,
+      "status": 200,
+      "ttft_ms": 481.0,
+      "total_ms": 738.5,
+      "prompt_tokens": 1494,
+      "hit_tokens": 256,
+      "miss_tokens": 1238,
+      "hit_ratio": 0.171,
+      "completion_tokens": 61
+    },
+    {
+      "turn": 4,
+      "status": 200,
+      "ttft_ms": 505.1,
+      "total_ms": 822.7,
+      "prompt_tokens": 1601,
+      "hit_tokens": 256,
+      "miss_tokens": 1345,
+      "hit_ratio": 0.16,
+      "completion_tokens": 60
+    }
+  ],
+  "strategy_D_hybrid_delta_compact": [],
+  "files_api_upload_test": {
+    "status": 400,
+    "upload_ms": 254.3,
+    "body": "{\"error\":{\"message\":\"The 'assistants' purpose is not supported. Supported purposes: [\\\"user_data\\\", \\\"text_recognition\\\", \\\"rich_layout_recognition\\\"] (request_id: 95d379b7-2e59-425a-b4ea-9dd2afc520b3)\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":\"invalid_request_error\"}}"
+  },
+  "strategy_B_turn5_zero_delay": {
+    "status": 200,
+    "ttft_ms": 483.3,
+    "total_ms": 668.4,
+    "prompt_tokens": 3171,
+    "hit_tokens": 2944,
+    "miss_tokens": 227,
+    "hit_ratio": 0.928,
+    "completion_tokens": 37
+  }
+}

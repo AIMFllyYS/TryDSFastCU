@@ -1,0 +1,541 @@
+{
+  "host_python": "3.14.4",
+  "packages": {
+    "PySide6": {
+      "3.12": {
+        "ok": true,
+        "version": "6.12.1",
+        "deps": 6,
+        "ms": 42.2,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "6.12.1",
+        "deps": 6,
+        "ms": 47.1,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "6.12.1",
+        "deps": 6,
+        "ms": 37.4,
+        "err": ""
+      }
+    },
+    "PySide6-Essentials": {
+      "3.12": {
+        "ok": true,
+        "version": "6.12.1",
+        "deps": 2,
+        "ms": 39.5,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "6.12.1",
+        "deps": 2,
+        "ms": 46.0,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "6.12.1",
+        "deps": 2,
+        "ms": 35.3,
+        "err": ""
+      }
+    },
+    "PyQt6": {
+      "3.12": {
+        "ok": true,
+        "version": "6.12.1",
+        "deps": 3,
+        "ms": 6572.1,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "6.12.1",
+        "deps": 3,
+        "ms": 6647.2,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "6.12.1",
+        "deps": 3,
+        "ms": 3118.1,
+        "err": ""
+      }
+    },
+    "mss": {
+      "3.12": {
+        "ok": true,
+        "version": "10.2.0",
+        "deps": 1,
+        "ms": 7254.3,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "10.2.0",
+        "deps": 1,
+        "ms": 44.3,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "10.2.0",
+        "deps": 1,
+        "ms": 32.6,
+        "err": ""
+      }
+    },
+    "dxcam": {
+      "3.12": {
+        "ok": true,
+        "version": "0.3.0",
+        "deps": 3,
+        "ms": 11050.9,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "0.3.0",
+        "deps": 3,
+        "ms": 4960.5,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "0.3.0",
+        "deps": 3,
+        "ms": 3773.8,
+        "err": ""
+      }
+    },
+    "bettercam": {
+      "3.12": {
+        "ok": true,
+        "version": "1.0.0",
+        "deps": 3,
+        "ms": 4600.8,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "1.0.0",
+        "deps": 3,
+        "ms": 75.7,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "1.0.0",
+        "deps": 3,
+        "ms": 64.7,
+        "err": ""
+      }
+    },
+    "Pillow": {
+      "3.12": {
+        "ok": true,
+        "version": "13.0.0",
+        "deps": 1,
+        "ms": 1924.1,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "13.0.0",
+        "deps": 1,
+        "ms": 2677.0,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "13.0.0",
+        "deps": 1,
+        "ms": 1470.6,
+        "err": ""
+      }
+    },
+    "numpy": {
+      "3.12": {
+        "ok": true,
+        "version": "2.5.5",
+        "deps": 1,
+        "ms": 47.1,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "2.5.5",
+        "deps": 1,
+        "ms": 65.0,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "2.5.5",
+        "deps": 1,
+        "ms": 47.5,
+        "err": ""
+      }
+    },
+    "opencv-python-headless": {
+      "3.12": {
+        "ok": true,
+        "version": "5.1.0.95",
+        "deps": 2,
+        "ms": 6669.8,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "5.1.0.95",
+        "deps": 2,
+        "ms": 84.2,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "5.1.0.95",
+        "deps": 2,
+        "ms": 53.3,
+        "err": ""
+      }
+    },
+    "sounddevice": {
+      "3.12": {
+        "ok": true,
+        "version": "0.5.6",
+        "deps": 3,
+        "ms": 9651.8,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "0.5.6",
+        "deps": 3,
+        "ms": 1752.1,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "0.5.6",
+        "deps": 3,
+        "ms": 2628.5,
+        "err": ""
+      }
+    },
+    "webrtcvad-wheels": {
+      "3.12": {
+        "ok": true,
+        "version": "2.0.14.post1",
+        "deps": 1,
+        "ms": 5876.0,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "2.0.14.post1",
+        "deps": 1,
+        "ms": 1995.6,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "2.0.14.post1",
+        "deps": 1,
+        "ms": 1877.9,
+        "err": ""
+      }
+    },
+    "webrtcvad": {
+      "3.12": {
+        "ok": false,
+        "version": null,
+        "deps": 0,
+        "ms": 4478.0,
+        "err": "error: No solution found when resolving dependencies | cause: Because all versions of webrtcvad have no usable wheels and you require webrtcvad, we can conclude that your requirements are unsatisfiable. | hint: Wheels are required for `webr"
+      },
+      "3.13": {
+        "ok": false,
+        "version": null,
+        "deps": 0,
+        "ms": 43.6,
+        "err": "error: No solution found when resolving dependencies | cause: Because all versions of webrtcvad have no usable wheels and you require webrtcvad, we can conclude that your requirements are unsatisfiable. | hint: Wheels are required for `webr"
+      },
+      "3.14": {
+        "ok": false,
+        "version": null,
+        "deps": 0,
+        "ms": 32.1,
+        "err": "error: No solution found when resolving dependencies | cause: Because all versions of webrtcvad have no usable wheels and you require webrtcvad, we can conclude that your requirements are unsatisfiable. | hint: Wheels are required for `webr"
+      }
+    },
+    "silero-vad": {
+      "3.12": {
+        "ok": true,
+        "version": "6.3",
+        "deps": 12,
+        "ms": 11247.7,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "6.3",
+        "deps": 12,
+        "ms": 1551.0,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "6.3",
+        "deps": 12,
+        "ms": 2937.9,
+        "err": ""
+      }
+    },
+    "onnxruntime": {
+      "3.12": {
+        "ok": true,
+        "version": "1.32.0",
+        "deps": 5,
+        "ms": 9783.4,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "1.32.0",
+        "deps": 5,
+        "ms": 2367.6,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "1.32.0",
+        "deps": 5,
+        "ms": 1757.6,
+        "err": ""
+      }
+    },
+    "httpx[http2]": {
+      "3.12": {
+        "ok": true,
+        "version": "0.29.0",
+        "deps": 10,
+        "ms": 46.2,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "0.29.0",
+        "deps": 10,
+        "ms": 50.0,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "0.29.0",
+        "deps": 10,
+        "ms": 39.6,
+        "err": ""
+      }
+    },
+    "pyperclip": {
+      "3.12": {
+        "ok": true,
+        "version": "1.11.0",
+        "deps": 1,
+        "ms": 5149.5,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "1.11.0",
+        "deps": 1,
+        "ms": 48.0,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "1.11.0",
+        "deps": 1,
+        "ms": 40.5,
+        "err": ""
+      }
+    },
+    "pynput": {
+      "3.12": {
+        "ok": true,
+        "version": "1.8.2",
+        "deps": 2,
+        "ms": 10065.8,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "1.8.2",
+        "deps": 2,
+        "ms": 49.9,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "1.8.2",
+        "deps": 2,
+        "ms": 36.9,
+        "err": ""
+      }
+    },
+    "keyboard": {
+      "3.12": {
+        "ok": true,
+        "version": "0.13.5",
+        "deps": 1,
+        "ms": 3724.6,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "0.13.5",
+        "deps": 1,
+        "ms": 53.1,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "0.13.5",
+        "deps": 1,
+        "ms": 41.6,
+        "err": ""
+      }
+    },
+    "av": {
+      "3.12": {
+        "ok": true,
+        "version": "19.1.0",
+        "deps": 1,
+        "ms": 6681.6,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "19.1.0",
+        "deps": 1,
+        "ms": 89.4,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "19.1.0",
+        "deps": 1,
+        "ms": 60.7,
+        "err": ""
+      }
+    },
+    "soundfile": {
+      "3.12": {
+        "ok": true,
+        "version": "0.14.0",
+        "deps": 5,
+        "ms": 5051.3,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "0.14.0",
+        "deps": 5,
+        "ms": 52.4,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "0.14.0",
+        "deps": 5,
+        "ms": 42.0,
+        "err": ""
+      }
+    },
+    "pydantic": {
+      "3.12": {
+        "ok": true,
+        "version": "2.14.4",
+        "deps": 5,
+        "ms": 18586.6,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "version": "2.14.4",
+        "deps": 5,
+        "ms": 1697.6,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "version": "2.14.4",
+        "deps": 5,
+        "ms": 1934.7,
+        "err": ""
+      }
+    }
+  },
+  "bundles": {
+    "core_stack": {
+      "3.12": {
+        "ok": true,
+        "ms": 55.1,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "ms": 61.1,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "ms": 54.3,
+        "err": ""
+      }
+    },
+    "core_plus_dxcam": {
+      "3.12": {
+        "ok": true,
+        "ms": 56.6,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "ms": 60.1,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "ms": 52.9,
+        "err": ""
+      }
+    },
+    "core_plus_av": {
+      "3.12": {
+        "ok": true,
+        "ms": 110.6,
+        "err": ""
+      },
+      "3.13": {
+        "ok": true,
+        "ms": 103.1,
+        "err": ""
+      },
+      "3.14": {
+        "ok": true,
+        "ms": 115.7,
+        "err": ""
+      }
+    }
+  }
+}

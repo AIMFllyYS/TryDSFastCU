@@ -1,0 +1,441 @@
+{
+  "endpoint_discovery": {
+    "POST /v1/tools/asr": {
+      "file": "zh_seg1_short.wav",
+      "bytes": 52046,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 1875.8,
+      "response": {
+        "request_id": "da03c443-0cea-4fa7-9a97-88bf813e4481",
+        "text": "帮我打开。",
+        "duration_ms": 1625
+      }
+    },
+    "POST /v1/audio/transcriptions (no model)": {
+      "file": "zh_seg1_short.wav",
+      "bytes": 52046,
+      "status": 404,
+      "http_version": "HTTP/2",
+      "rtt_ms": 135.4,
+      "response": {
+        "error": {
+          "message": "Not Found (request_id: 8a1990f2-e74a-4116-8752-44383d1d92b3)",
+          "type": "not_found_error",
+          "param": null,
+          "code": "not_found_error"
+        }
+      }
+    },
+    "POST /v1/audio/transcriptions (model=deepseek-asr)": {
+      "file": "zh_seg1_short.wav",
+      "bytes": 52046,
+      "status": 404,
+      "http_version": "HTTP/2",
+      "rtt_ms": 334.5,
+      "response": {
+        "error": {
+          "message": "Not Found (request_id: 3b432087-785b-436d-89e5-3c6cde4ea41f)",
+          "type": "not_found_error",
+          "param": null,
+          "code": "not_found_error"
+        }
+      }
+    }
+  },
+  "wav_vs_opus": [
+    {
+      "file": "zh_seg1_short.wav",
+      "bytes": 52046,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 923.0,
+      "response": {
+        "request_id": "ed5de06f-342b-40e0-b7d9-e1f9e9f84d5b",
+        "text": "帮我打开。",
+        "duration_ms": 1625
+      },
+      "expected": "帮我打开",
+      "clip": "zh_seg1_short",
+      "fmt": "wav"
+    },
+    {
+      "file": "zh_seg1_short.ogg",
+      "bytes": 3327,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 920.1,
+      "response": {
+        "request_id": "d7c5fe83-aa45-450b-9c97-41da013fc975",
+        "text": "帮我打开。",
+        "duration_ms": 1624
+      },
+      "expected": "帮我打开",
+      "clip": "zh_seg1_short",
+      "fmt": "ogg"
+    },
+    {
+      "file": "zh_seg2_mid.wav",
+      "bytes": 70882,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 658.3,
+      "response": {
+        "request_id": "2c68bc8a-5bce-4f24-9e71-d0edcaa95dd6",
+        "text": "帮我打开浏览器。",
+        "duration_ms": 2213
+      },
+      "expected": "帮我打开浏览器",
+      "clip": "zh_seg2_mid",
+      "fmt": "wav"
+    },
+    {
+      "file": "zh_seg2_mid.ogg",
+      "bytes": 5144,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 614.9,
+      "response": {
+        "request_id": "22eef81a-ad9b-4007-97ff-d62991a0575f",
+        "text": "帮我打开浏览器。",
+        "duration_ms": 2213
+      },
+      "expected": "帮我打开浏览器",
+      "clip": "zh_seg2_mid",
+      "fmt": "ogg"
+    },
+    {
+      "file": "zh_seg3_full.wav",
+      "bytes": 116898,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 793.3,
+      "response": {
+        "request_id": "96215f53-53ce-4848-ac25-50d1c0abfae6",
+        "text": "帮我打开浏览器，搜索今天的天气。",
+        "duration_ms": 3651
+      },
+      "expected": "帮我打开浏览器搜索今天的天气",
+      "clip": "zh_seg3_full",
+      "fmt": "wav"
+    },
+    {
+      "file": "zh_seg3_full.ogg",
+      "bytes": 9535,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 958.5,
+      "response": {
+        "request_id": "7ba36094-eddb-43a6-ae00-3188d433c100",
+        "text": "帮我打开浏览器，搜索今天的天气。",
+        "duration_ms": 3651
+      },
+      "expected": "帮我打开浏览器搜索今天的天气",
+      "clip": "zh_seg3_full",
+      "fmt": "ogg"
+    },
+    {
+      "file": "zh_long_cmd.wav",
+      "bytes": 291246,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 1216.8,
+      "response": {
+        "request_id": "11f45955-7abd-4220-bba9-75ef59ea0662",
+        "text": "帮我打开浏览器，搜索今天上海的天气，然后查看未来7天预报，并把结果复制下来。",
+        "duration_ms": 9100
+      },
+      "expected": "帮我打开浏览器搜索今天上海的天气，然后查看未来七天预报并把结果复制下来",
+      "clip": "zh_long_cmd",
+      "fmt": "wav"
+    },
+    {
+      "file": "zh_long_cmd.ogg",
+      "bytes": 25288,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 1227.9,
+      "response": {
+        "request_id": "9f02451d-e3eb-43ad-a397-bd6d4b37f88c",
+        "text": "帮我打开浏览器，搜索今天上海的天气，然后查看未来7天预报，并把结果复制下来。",
+        "duration_ms": 9099
+      },
+      "expected": "帮我打开浏览器搜索今天上海的天气，然后查看未来七天预报并把结果复制下来",
+      "clip": "zh_long_cmd",
+      "fmt": "ogg"
+    },
+    {
+      "file": "en_short.wav",
+      "bytes": 47566,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 586.5,
+      "response": {
+        "request_id": "055c9db8-0d51-4c61-b738-4576b3b451a3",
+        "text": "Open browser.",
+        "duration_ms": 1485
+      },
+      "expected": "Open browser",
+      "clip": "en_short",
+      "fmt": "wav"
+    },
+    {
+      "file": "en_short.ogg",
+      "bytes": 2891,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 576.1,
+      "response": {
+        "request_id": "cecd51d5-d11b-4764-bfaa-8f544b27000c",
+        "text": "Open browser.",
+        "duration_ms": 1484
+      },
+      "expected": "Open browser",
+      "clip": "en_short",
+      "fmt": "ogg"
+    },
+    {
+      "file": "en_mid.wav",
+      "bytes": 110926,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 849.1,
+      "response": {
+        "request_id": "5831b7fe-7f62-4c4d-bc39-cf152d913290",
+        "text": "Open Chrome and search for today weather in Shanghai.",
+        "duration_ms": 3465
+      },
+      "expected": "Open Chrome and search for today weather in Shanghai",
+      "clip": "en_mid",
+      "fmt": "wav"
+    },
+    {
+      "file": "en_mid.ogg",
+      "bytes": 8806,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 949.1,
+      "response": {
+        "request_id": "8cbc5a07-457e-4ca2-8297-0a080b909337",
+        "text": "Open Chrome and search for today weather in Shanghai.",
+        "duration_ms": 3464
+      },
+      "expected": "Open Chrome and search for today weather in Shanghai",
+      "clip": "en_mid",
+      "fmt": "ogg"
+    },
+    {
+      "file": "zh_en_mixed.wav",
+      "bytes": 173326,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 844.4,
+      "response": {
+        "request_id": "385978d4-c611-4cb2-be13-d757e6198e58",
+        "text": "帮我打开Chrome浏览器，搜索DeepSeek API文档。",
+        "duration_ms": 5415
+      },
+      "expected": "帮我打开 Chrome 浏览器，搜索 DeepSeek API 文档",
+      "clip": "zh_en_mixed",
+      "fmt": "wav"
+    },
+    {
+      "file": "zh_en_mixed.ogg",
+      "bytes": 13735,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 776.2,
+      "response": {
+        "request_id": "56e4343e-389a-4bc3-9f87-442ac63967d7",
+        "text": "帮我打开Chrome浏览器，搜索DeepSeek API文档。",
+        "duration_ms": 5414
+      },
+      "expected": "帮我打开 Chrome 浏览器，搜索 DeepSeek API 文档",
+      "clip": "zh_en_mixed",
+      "fmt": "ogg"
+    }
+  ],
+  "incremental_stream_prefixes": [
+    {
+      "file": "stream_prefix_0p2s.ogg",
+      "bytes": 593,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 609.5,
+      "response": {
+        "request_id": "61b7ee2e-f384-4ce3-ba3e-07ebd8933e23",
+        "text": "",
+        "duration_ms": 200
+      },
+      "clip": "stream_prefix_0p2s",
+      "fmt": "ogg"
+    },
+    {
+      "file": "stream_prefix_0p2s.wav",
+      "bytes": 6478,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 498.0,
+      "response": {
+        "request_id": "eeae9c7d-368e-4044-a6d6-b98763787db3",
+        "text": "",
+        "duration_ms": 200
+      },
+      "clip": "stream_prefix_0p2s",
+      "fmt": "wav"
+    },
+    {
+      "file": "stream_prefix_0p6s.ogg",
+      "bytes": 1797,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 565.7,
+      "response": {
+        "request_id": "846b819c-1f41-4948-9b15-21d42e8eea70",
+        "text": "帮我。",
+        "duration_ms": 600
+      },
+      "clip": "stream_prefix_0p6s",
+      "fmt": "ogg"
+    },
+    {
+      "file": "stream_prefix_0p6s.wav",
+      "bytes": 19278,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 581.5,
+      "response": {
+        "request_id": "43f2a80b-9381-49c2-b873-215776102266",
+        "text": "帮我。",
+        "duration_ms": 600
+      },
+      "clip": "stream_prefix_0p6s",
+      "fmt": "wav"
+    },
+    {
+      "file": "stream_prefix_1p2s.ogg",
+      "bytes": 3661,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 825.9,
+      "response": {
+        "request_id": "71f501d8-e81e-4008-b540-90d80eedf90f",
+        "text": "帮我打开浏。",
+        "duration_ms": 1199
+      },
+      "clip": "stream_prefix_1p2s",
+      "fmt": "ogg"
+    },
+    {
+      "file": "stream_prefix_1p2s.wav",
+      "bytes": 38478,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 800.3,
+      "response": {
+        "request_id": "d24f7c76-6a47-41e1-8c11-7a66860c2f2b",
+        "text": "帮我打开浏。",
+        "duration_ms": 1200
+      },
+      "clip": "stream_prefix_1p2s",
+      "fmt": "wav"
+    },
+    {
+      "file": "stream_prefix_1p8s.ogg",
+      "bytes": 5530,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 1040.6,
+      "response": {
+        "request_id": "9a1c9913-f717-4e54-a47d-2df02582fc5d",
+        "text": "帮我打开浏览器搜。",
+        "duration_ms": 1799
+      },
+      "clip": "stream_prefix_1p8s",
+      "fmt": "ogg"
+    },
+    {
+      "file": "stream_prefix_1p8s.wav",
+      "bytes": 57678,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 724.4,
+      "response": {
+        "request_id": "527a1462-3e97-470e-a93d-24a6b0801fd0",
+        "text": "帮我打开浏览器搜。",
+        "duration_ms": 1800
+      },
+      "clip": "stream_prefix_1p8s",
+      "fmt": "wav"
+    },
+    {
+      "file": "zh_seg3_full.ogg",
+      "bytes": 9535,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 896.1,
+      "response": {
+        "request_id": "20d8bd59-6d54-4223-95e9-5b8eec048e71",
+        "text": "帮我打开浏览器，搜索今天的天气。",
+        "duration_ms": 3651
+      },
+      "clip": "zh_seg3_full",
+      "fmt": "ogg"
+    },
+    {
+      "file": "zh_seg3_full.wav",
+      "bytes": 116898,
+      "status": 200,
+      "http_version": "HTTP/2",
+      "rtt_ms": 765.5,
+      "response": {
+        "request_id": "1f20d75b-6283-459d-bdbf-5c1b5509f1da",
+        "text": "帮我打开浏览器，搜索今天的天气。",
+        "duration_ms": 3651
+      },
+      "clip": "zh_seg3_full",
+      "fmt": "wav"
+    }
+  ],
+  "concurrency_burst": {
+    "wall_ms": 684.4,
+    "calls": [
+      {
+        "file": "stream_prefix_0p6s.ogg",
+        "bytes": 1797,
+        "status": 200,
+        "http_version": "HTTP/2",
+        "rtt_ms": 576.7,
+        "response": {
+          "request_id": "37413a70-6479-440b-b3fd-0fc383c8a0f2",
+          "text": "帮我。",
+          "duration_ms": 600
+        }
+      },
+      {
+        "file": "stream_prefix_1p2s.ogg",
+        "bytes": 3661,
+        "status": 200,
+        "http_version": "HTTP/2",
+        "rtt_ms": 622.4,
+        "response": {
+          "request_id": "507b586b-0ca4-4771-b5b3-583535a59827",
+          "text": "帮我打开浏。",
+          "duration_ms": 1199
+        }
+      },
+      {
+        "file": "zh_seg3_full.ogg",
+        "bytes": 9535,
+        "status": 200,
+        "http_version": "HTTP/2",
+        "rtt_ms": 679.0,
+        "response": {
+          "request_id": "f75bdb57-580b-492a-8445-6ee6a04a6ca8",
+          "text": "帮我打开浏览器，搜索今天的天气。",
+          "duration_ms": 3651
+        }
+      }
+    ]
+  }
+}

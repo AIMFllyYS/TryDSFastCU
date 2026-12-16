@@ -1,0 +1,174 @@
+[
+  {
+    "label": "1_json_object_streaming",
+    "status": 200,
+    "ttft_ms": 1233.3,
+    "first_action_ms": 1374.9,
+    "total_ms": 1585.7,
+    "stream_early_exec_savings_ms": 210.8,
+    "first_action": {
+      "type": "highlight",
+      "target": "搜索框",
+      "bbox": [
+        272,
+        312,
+        658,
+        375
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 715,
+      "completion_tokens": 95,
+      "total_tokens": 810,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 715
+    },
+    "raw_or_tools": "{\"actions\":[{\"type\":\"highlight\",\"target\":\"搜索框\",\"bbox\":[272,312,658,375]},{\"type\":\"click\",\"target\":\"搜索框\",\"x\":465,\"y\":343},{\"type\":\"type\",\"text\":\"今天上海天气\"},{\"type\":\"click\",\"target\":\"百度一下按钮\",\"x\":698,\"y\":343}],\"summary\":\"高亮并点击搜索框，输入“今天上海天气”，再点击“百度一下”按钮。\"}"
+  },
+  {
+    "label": "2_json_schema_strict",
+    "status": 200,
+    "ttft_ms": 615.7,
+    "first_action_ms": 864.6,
+    "total_ms": 1247.5,
+    "stream_early_exec_savings_ms": 383.0,
+    "first_action": {
+      "type": "highlight",
+      "x1": 270,
+      "y1": 312,
+      "x2": 658,
+      "y2": 376,
+      "label": "搜索框"
+    },
+    "usage": {
+      "prompt_tokens": 849,
+      "completion_tokens": 97,
+      "total_tokens": 946,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 849
+    },
+    "raw_or_tools": "{\"actions\":[{\"type\":\"highlight\",\"x1\":270,\"y1\":312,\"x2\":658,\"y2\":376,\"label\":\"搜索框\"},{\"type\":\"click\",\"x\":464,\"y\":344},{\"type\":\"type\",\"text\":\"今天上海天气\"},{\"type\":\"click\",\"x\":698,\"y\":344}],\"summary\":\"先高亮搜索框，再点击搜索框输入“今天上海天气”，最后点击“百度一下”按钮。\"}"
+  },
+  {
+    "label": "3_ndjson_line_streaming",
+    "status": 200,
+    "ttft_ms": 640.4,
+    "first_action_ms": 765.6,
+    "total_ms": 881.3,
+    "stream_early_exec_savings_ms": 115.6,
+    "first_action": {
+      "action": "highlight",
+      "x": 460,
+      "y": 344,
+      "w": 390,
+      "h": 50
+    },
+    "usage": {
+      "prompt_tokens": 665,
+      "completion_tokens": 58,
+      "total_tokens": 723,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 665
+    },
+    "raw_or_tools": "{\"action\":\"highlight\",\"x\":460,\"y\":344,\"w\":390,\"h\":50}\n{\"action\":\"click\",\"x\":460,\"y\":344}\n{\"action\":\"type\",\"text\":\"今天上海天气\"}\n{\"action\":\"click\",\"x\":697,\"y\":344}"
+  },
+  {
+    "label": "4_tool_calls_streaming",
+    "status": 200,
+    "ttft_ms": 501.1,
+    "first_action_ms": 714.9,
+    "total_ms": 1063.3,
+    "stream_early_exec_savings_ms": 348.5,
+    "first_action": {
+      "type": "annotate_box",
+      "x1": 272,
+      "y1": 312,
+      "x2": 657,
+      "y2": 375,
+      "label": "搜索框"
+    },
+    "usage": {
+      "prompt_tokens": 1073,
+      "completion_tokens": 289,
+      "total_tokens": 1362,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 1073
+    },
+    "raw_or_tools": {
+      "0": "{\"type\": \"annotate_box\", \"x1\": 272, \"y1\": 312, \"x2\": 657, \"y2\": 375, \"label\": \"搜索框\"}",
+      "1": "{\"type\": \"click\", \"x\": 464, \"y\": 343}",
+      "2": "{\"type\": \"type\", \"text\": \"今天上海天气\"}",
+      "3": "{\"type\": \"click\", \"x\": 697, \"y\": 343}"
+    }
+  },
+  {
+    "label": "1b_json_object_warm",
+    "status": 200,
+    "ttft_ms": 407.5,
+    "first_action_ms": 593.6,
+    "total_ms": 1076.7,
+    "stream_early_exec_savings_ms": 483.1,
+    "first_action": {
+      "type": "highlight",
+      "target": "搜索框",
+      "bbox": [
+        272,
+        312,
+        658,
+        376
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 716,
+      "completion_tokens": 92,
+      "total_tokens": 808,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 716
+    },
+    "raw_or_tools": "{\"actions\":[{\"type\":\"highlight\",\"target\":\"搜索框\",\"bbox\":[272,312,658,376]},{\"type\":\"click\",\"target\":\"搜索框\",\"point\":[465,344]},{\"type\":\"type\",\"text\":\"今天上海天气\"},{\"type\":\"click\",\"target\":\"百度一下按钮\",\"point\":[697,344]}],\"summary\":\"高亮并点击搜索框，输入“今天上海天气”，再点击“百度一下”按钮。\"}"
+  },
+  {
+    "label": "3b_ndjson_warm",
+    "status": 200,
+    "ttft_ms": 565.2,
+    "first_action_ms": 644.0,
+    "total_ms": 747.1,
+    "stream_early_exec_savings_ms": 103.1,
+    "first_action": {
+      "action": "highlight",
+      "target": "搜索框",
+      "bbox": [
+        272,
+        315,
+        657,
+        374
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 666,
+      "completion_tokens": 57,
+      "total_tokens": 723,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 666
+    },
+    "raw_or_tools": "{\"action\":\"highlight\",\"target\":\"搜索框\",\"bbox\":[272,315,657,374]}\n{\"action\":\"click\",\"x\":465,\"y\":344}\n{\"action\":\"type\",\"text\":\"今天上海天气\"}\n{\"action\":\"click\",\"x\":697,\"y\":344}"
+  }
+]

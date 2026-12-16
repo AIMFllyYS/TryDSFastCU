@@ -1,0 +1,64 @@
+{
+  "mode": "non-intrusive-headless",
+  "pyside6_version": "6.12.1",
+  "qt_app_init_ms": 113.07,
+  "screen_phys": [
+    2560,
+    1600
+  ],
+  "qt_logical": [
+    1707,
+    1067
+  ],
+  "qt_dpr": 1.5,
+  "win32_hwnd_verification": {
+    "floating_top_bar_unshown": {
+      "hwnd_created": true,
+      "has_WS_EX_NOACTIVATE": true,
+      "has_WS_EX_TOPMOST": true,
+      "has_WS_EX_TOOLWINDOW": true,
+      "set_WDA_EXCLUDEFROMCAPTURE_ok": true,
+      "readback_affinity": "0x11",
+      "visible_window_shown": false
+    },
+    "fullscreen_overlay_unshown": {
+      "hwnd_created": true,
+      "has_WS_EX_TRANSPARENT": true,
+      "has_WS_EX_LAYERED": true,
+      "has_WS_EX_TOPMOST": true,
+      "has_WS_EX_NOACTIVATE": true,
+      "set_WDA_EXCLUDEFROMCAPTURE_ok": true,
+      "readback_affinity": "0x11",
+      "visible_window_shown": false
+    },
+    "foreground_window_unchanged": true
+  },
+  "offscreen_qpainter_bench": {
+    "floating_bar_460x48_at_dpr": {
+      "phys_px": [
+        690,
+        72
+      ],
+      "mean_ms": 0.121,
+      "p95_ms": 0.173
+    },
+    "fullscreen_2560x1600_full_repaint": {
+      "phys_px": [
+        2560,
+        1600
+      ],
+      "mean_ms": 0.461,
+      "p95_ms": 0.708,
+      "implied_30fps_cpu_pct": 1.4
+    },
+    "dirty_rect_240x240_pulse_repaint": {
+      "phys_px": [
+        360,
+        360
+      ],
+      "mean_ms": 0.059,
+      "p95_ms": 0.068,
+      "implied_30fps_cpu_pct": 0.18
+    }
+  }
+}

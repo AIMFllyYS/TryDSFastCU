@@ -1,0 +1,455 @@
+{
+  "get_endpoints": {
+    "https://api.deepseek.com/v1/models": {
+      "status": 200,
+      "http_version": "HTTP/2",
+      "latency_ms": 943.8,
+      "body": {
+        "object": "list",
+        "data": [
+          {
+            "id": "deepseek-flash",
+            "object": "model",
+            "owned_by": "deepseek",
+            "name": "DeepSeek-V4.1-Flash",
+            "context_window": 1048576,
+            "max_output_tokens": 393216,
+            "input_modalities": [
+              "text",
+              "image"
+            ],
+            "output_modalities": [
+              "text"
+            ],
+            "effort": {
+              "supported_levels": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default_level": "high"
+            },
+            "api_capabilities": {
+              "anthropic_messages": {
+                "system_prompt_update": "in-history",
+                "tool_update": "addition-only"
+              }
+            },
+            "client_metadata": {
+              "deepseek-harness": {
+                "badge": {
+                  "text": "1214",
+                  "tone": "info"
+                }
+              }
+            }
+          },
+          {
+            "id": "deepseek-v4-pro",
+            "object": "model",
+            "owned_by": "deepseek",
+            "name": "DeepSeek-V4-Pro",
+            "context_window": 1048576,
+            "max_output_tokens": 393216,
+            "input_modalities": [
+              "text"
+            ],
+            "output_modalities": [
+              "text"
+            ],
+            "effort": {
+              "supported_levels": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default_level": "high"
+            },
+            "api_capabilities": {
+              "anthropic_messages": {
+                "system_prompt_update": "leading-only",
+                "tool_update": "leading-only"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "https://api.deepseek.com/models": {
+      "status": 200,
+      "http_version": "HTTP/2",
+      "latency_ms": 127.9,
+      "body": {
+        "object": "list",
+        "data": [
+          {
+            "id": "deepseek-flash",
+            "object": "model",
+            "owned_by": "deepseek",
+            "name": "DeepSeek-V4.1-Flash",
+            "context_window": 1048576,
+            "max_output_tokens": 393216,
+            "input_modalities": [
+              "text",
+              "image"
+            ],
+            "output_modalities": [
+              "text"
+            ],
+            "effort": {
+              "supported_levels": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default_level": "high"
+            },
+            "api_capabilities": {
+              "anthropic_messages": {
+                "system_prompt_update": "in-history",
+                "tool_update": "addition-only"
+              }
+            },
+            "client_metadata": {
+              "deepseek-harness": {
+                "badge": {
+                  "text": "1214",
+                  "tone": "info"
+                }
+              }
+            }
+          },
+          {
+            "id": "deepseek-v4-pro",
+            "object": "model",
+            "owned_by": "deepseek",
+            "name": "DeepSeek-V4-Pro",
+            "context_window": 1048576,
+            "max_output_tokens": 393216,
+            "input_modalities": [
+              "text"
+            ],
+            "output_modalities": [
+              "text"
+            ],
+            "effort": {
+              "supported_levels": [
+                "low",
+                "high",
+                "max"
+              ],
+              "default_level": "high"
+            },
+            "api_capabilities": {
+              "anthropic_messages": {
+                "system_prompt_update": "leading-only",
+                "tool_update": "leading-only"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "https://api.deepseek.com/user/balance": {
+      "status": 200,
+      "http_version": "HTTP/2",
+      "latency_ms": 383.1,
+      "body": {
+        "is_available": true,
+        "balance_infos": [
+          {
+            "currency": "CNY",
+            "total_balance": "46.19",
+            "granted_balance": "0.00",
+            "topped_up_balance": "46.19"
+          }
+        ]
+      }
+    }
+  },
+  "model_probes": {
+    "deepseek-flash": {
+      "status": 200,
+      "latency_ms": 277.9,
+      "resolved_model": "deepseek-flash",
+      "message": {
+        "content": "OK",
+        "has_reasoning_content": true,
+        "reasoning_preview": "We need answer just OK."
+      },
+      "usage": {
+        "prompt_tokens": 35,
+        "completion_tokens": 8,
+        "total_tokens": 43,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 6
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 35
+      },
+      "error": null
+    },
+    "deepseek-v4-pro": {
+      "status": 200,
+      "latency_ms": 1086.5,
+      "resolved_model": "deepseek-v4-pro",
+      "message": {
+        "content": "OK",
+        "has_reasoning_content": true,
+        "reasoning_preview": "We need answer just OK. Need comply."
+      },
+      "usage": {
+        "prompt_tokens": 88,
+        "completion_tokens": 11,
+        "total_tokens": 99,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 9
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 88
+      },
+      "error": null
+    },
+    "deepseek-chat": {
+      "status": 200,
+      "latency_ms": 806.2,
+      "resolved_model": "deepseek-flash",
+      "message": {
+        "content": "OK",
+        "has_reasoning_content": false,
+        "reasoning_preview": ""
+      },
+      "usage": {
+        "prompt_tokens": 9,
+        "completion_tokens": 1,
+        "total_tokens": 10,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 9
+      },
+      "error": null
+    },
+    "deepseek-reasoner": {
+      "status": 200,
+      "latency_ms": 339.6,
+      "resolved_model": "deepseek-flash",
+      "message": {
+        "content": "OK",
+        "has_reasoning_content": true,
+        "reasoning_preview": "The user wants me to reply with just \"OK\". Simple."
+      },
+      "usage": {
+        "prompt_tokens": 35,
+        "completion_tokens": 15,
+        "total_tokens": 50,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 13
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 35
+      },
+      "error": null
+    },
+    "deepseek-v4": {
+      "status": 400,
+      "latency_ms": 430.3,
+      "resolved_model": null,
+      "message": null,
+      "usage": null,
+      "error": {
+        "error": {
+          "message": "The supported API model names are deepseek-flash, deepseek-v4-pro, but you passed deepseek-v4. (request_id: 6ebade5d-4ac0-4e36-adce-cf8ac1adbc4d)",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": "invalid_request_error"
+        }
+      }
+    },
+    "deepseek-v4-flash": {
+      "status": 200,
+      "latency_ms": 668.2,
+      "resolved_model": "deepseek-flash",
+      "message": {
+        "content": "OK",
+        "has_reasoning_content": true,
+        "reasoning_preview": "The user wants just \"OK\". No elaboration."
+      },
+      "usage": {
+        "prompt_tokens": 35,
+        "completion_tokens": 12,
+        "total_tokens": 47,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 10
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 35
+      },
+      "error": null
+    },
+    "deepseek-v4-fast": {
+      "status": 400,
+      "latency_ms": 125.2,
+      "resolved_model": null,
+      "message": null,
+      "usage": null,
+      "error": {
+        "error": {
+          "message": "The supported API model names are deepseek-flash, deepseek-v4-pro, but you passed deepseek-v4-fast. (request_id: 1935fde8-325f-4051-906f-93b47d065770)",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": "invalid_request_error"
+        }
+      }
+    },
+    "deepseek-vl": {
+      "status": 400,
+      "latency_ms": 387.1,
+      "resolved_model": null,
+      "message": null,
+      "usage": null,
+      "error": {
+        "error": {
+          "message": "The supported API model names are deepseek-flash, deepseek-v4-pro, but you passed deepseek-vl. (request_id: 0bc209c2-2b89-4331-9b37-c4c1f33fcfda)",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": "invalid_request_error"
+        }
+      }
+    }
+  },
+  "compat_endpoints": {
+    "POST /v1/responses": {
+      "status": 200,
+      "http_version": "HTTP/2",
+      "latency_ms": 459.9,
+      "body": {
+        "id": "29b8dffb-5557-45e0-b625-2f88113bfd60",
+        "object": "response",
+        "created_at": 1797315631,
+        "status": "completed",
+        "background": false,
+        "completed_at": 1797315631,
+        "content_filters": null,
+        "error": null,
+        "frequency_penalty": 0.0,
+        "incomplete_details": null,
+        "instructions": null,
+        "max_output_tokens": null,
+        "max_tool_calls": null,
+        "model": "deepseek-flash",
+        "moderation": null,
+        "output": [
+          {
+            "type": "reasoning",
+            "id": "356742fb-9ab0-4dab-872f-ae186f431be8",
+            "status": "completed",
+            "content": [
+              {
+                "type": "reasoning_text",
+                "text": "We need answer exactly? User asks \"Say hi in 2 words.\" Need two words. Could be \"Hi there\" (two words). Ensure exactly two words."
+              }
+            ],
+            "summary": [],
+            "encrypted_content": "29b8dffb-5557-45e0-b625-2f88113bfd60-0"
+          },
+          {
+            "type": "message",
+            "id": "713f54e6-82d6-4413-bd0d-5aa6ab390d09",
+            "status": "completed",
+            "content": [
+              {
+                "type": "output_text",
+                "annotations": [],
+                "logprobs": [],
+                "text": "Hi there"
+              }
+            ],
+            "phase": "final_answer",
+            "role": "assistant"
+          }
+        ],
+        "parallel_tool_calls": true,
+        "presence_penalty": 0.0,
+        "previous_response_id": null,
+        "prompt_cache_key": null,
+        "prompt_cache_retention": null,
+        "reasoning": {
+          "effort": null,
+          "summary": null
+        },
+        "safety_identifier": null,
+        "service_tier": "default",
+        "store": false,
+        "temperature": 1.0,
+        "text": {
+          "format": {
+            "type": "text"
+          },
+          "verbosity": null
+        },
+        "tool_choice": "auto",
+        "tools": [],
+        "top_logprobs": 0,
+        "top_p": 1.0,
+        "truncation": "disabled",
+        "usage": {
+          "input_tokens": 37,
+          "input_tokens_details": {
+            "cached_tokens": 0
+          },
+          "output_tokens": 37,
+          "output_tokens_details": {
+            "reasoning_tokens": 34
+          },
+          "total_tokens": 74
+        },
+        "user": null,
+        "metadata": {}
+      }
+    },
+    "POST /anthropic/v1/messages": {
+      "status": 200,
+      "http_version": "HTTP/2",
+      "latency_ms": 693.6,
+      "body": {
+        "id": "f0e6c2e6-9b46-41df-b959-f124f7a917ae",
+        "type": "message",
+        "role": "assistant",
+        "model": "deepseek-flash",
+        "content": [
+          {
+            "type": "thinking",
+            "thinking": "We need answer exactly two words greeting. \"Hello there\" two words. Need",
+            "signature": "f0e6c2e6-9b46-41df-b959-f124f7a917ae"
+          }
+        ],
+        "stop_reason": "max_tokens",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 37,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 16,
+          "service_tier": "standard",
+          "output_tokens_details": {
+            "thinking_tokens": 16
+          }
+        }
+      }
+    }
+  }
+}

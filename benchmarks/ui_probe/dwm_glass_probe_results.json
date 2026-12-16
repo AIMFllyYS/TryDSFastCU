@@ -1,0 +1,80 @@
+{
+  "qt_platform": "windows",
+  "dpr": 1.5,
+  "has_SetWindowCompositionAttribute": true,
+  "dwm_and_wda_probe": {
+    "main_window_dwm": {
+      "hwnd": true,
+      "extend_frame_hr": "0x0",
+      "dark_mode_light_0": {
+        "ok": true,
+        "hresult": "0x0"
+      },
+      "dark_mode_dark_1": {
+        "ok": true,
+        "hresult": "0x0"
+      },
+      "dark_mode_back_light_0": {
+        "ok": true,
+        "hresult": "0x0"
+      },
+      "corner_round_2": {
+        "ok": true,
+        "hresult": "0x0"
+      },
+      "border_color_ice": {
+        "ok": true,
+        "hresult": "0x0"
+      },
+      "backdrop_mica_2": {
+        "ok": true,
+        "hresult": "0x0"
+      },
+      "backdrop_acrylic_3": {
+        "ok": true,
+        "hresult": "0x0"
+      },
+      "backdrop_tabbed_4": {
+        "ok": true,
+        "hresult": "0x0"
+      }
+    },
+    "frameless_pill_acrylic_plus_wda": {
+      "hwnd": true,
+      "dwm_acrylic_3": {
+        "ok": true,
+        "hresult": "0x0"
+      },
+      "dwm_corner_round_2": {
+        "ok": true,
+        "hresult": "0x0"
+      },
+      "swca_acrylic_4": {
+        "ok": true,
+        "last_error": 0
+      },
+      "wda_exclude_ok": true,
+      "wda_readback": "0x11"
+    },
+    "clickthrough_thinking_hud": {
+      "hwnd": true,
+      "dwm_acrylic_3": {
+        "ok": true,
+        "hresult": "0x0"
+      },
+      "wda_exclude_ok": true,
+      "wda_readback": "0x11"
+    },
+    "foreground_unchanged": true
+  },
+  "ios_glass_paint_bench": {
+    "ios_glass_pill_800x56_at_1.5x": {
+      "mean_ms": 0.26,
+      "p95_ms": 0.323
+    },
+    "ios_thinking_hud_440x120_at_1.5x": {
+      "mean_ms": 0.343,
+      "p95_ms": 0.414
+    }
+  }
+}

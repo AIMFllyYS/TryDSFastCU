@@ -1,0 +1,147 @@
+{
+  "mode": "non-intrusive-headless",
+  "dpi_and_coords": {
+    "unaware_metrics": [
+      1707,
+      1067
+    ],
+    "set_pmv2_ok": true,
+    "physical_primary": [
+      2560,
+      1600
+    ],
+    "virtual_screen": [
+      0,
+      0,
+      2560,
+      1600
+    ],
+    "dpi": [
+      144,
+      144
+    ],
+    "scale_pct": 150.0,
+    "rc_monitor": [
+      0,
+      0,
+      2560,
+      1600
+    ],
+    "rc_work": [
+      0,
+      0,
+      2560,
+      1528
+    ],
+    "abs_65535_roundtrip_max_err_px": 0,
+    "norm_1000_granularity_px": [
+      2.56,
+      1.6
+    ],
+    "coord_convert_mean_us": 0.573
+  },
+  "sendinput_abi_and_encoding": {
+    "sizeof_INPUT": 40,
+    "sizeof_INPUT_matches_win64_abi": true,
+    "sendinput_zero_noop_ret": 0,
+    "unicode_cn_chars": 35,
+    "unicode_cn_input_events": 70,
+    "unicode_cn_build_mean_ms": 0.0626,
+    "unicode_cn_build_p95_ms": 0.0603,
+    "unicode_emoji_chars": 8,
+    "unicode_emoji_utf16_events": 18,
+    "hotkey_builds": {
+      "Ctrl+C": {
+        "event_count": 4,
+        "scancodes": [
+          29,
+          46
+        ],
+        "extended_flags": [
+          false,
+          false
+        ]
+      },
+      "Win+R": {
+        "event_count": 4,
+        "scancodes": [
+          91,
+          19
+        ],
+        "extended_flags": [
+          true,
+          false
+        ]
+      },
+      "Alt+Tab": {
+        "event_count": 4,
+        "scancodes": [
+          56,
+          15
+        ],
+        "extended_flags": [
+          false,
+          false
+        ]
+      },
+      "Ctrl+V": {
+        "event_count": 4,
+        "scancodes": [
+          29,
+          47
+        ],
+        "extended_flags": [
+          false,
+          false
+        ]
+      }
+    },
+    "clipboard_readonly_open_ok": true,
+    "clipboard_current_format_count": 8
+  },
+  "global_hotkeys": {
+    "message_only_hwnd_created": true,
+    "register_hotkey_candidates": {
+      "Ctrl+Shift+Esc": {
+        "registered": false,
+        "win32_last_error": 1409,
+        "note": "ERROR_HOTKEY_ALREADY_REGISTERED (reserved by Windows/app)"
+      },
+      "Ctrl+Shift+F12": {
+        "registered": true,
+        "win32_last_error": 0,
+        "note": "OK"
+      },
+      "F12": {
+        "registered": false,
+        "win32_last_error": 1409,
+        "note": "ERROR_HOTKEY_ALREADY_REGISTERED (reserved by Windows/app)"
+      },
+      "Ctrl+Alt+S": {
+        "registered": true,
+        "win32_last_error": 0,
+        "note": "OK"
+      },
+      "Ctrl+Shift+Pause": {
+        "registered": true,
+        "win32_last_error": 0,
+        "note": "OK"
+      },
+      "Alt+Shift+Esc": {
+        "registered": true,
+        "win32_last_error": 0,
+        "note": "OK"
+      },
+      "Ctrl+Shift+X": {
+        "registered": true,
+        "win32_last_error": 0,
+        "note": "OK"
+      }
+    },
+    "wh_keyboard_ll_no_admin": {
+      "install_ok": true,
+      "install_ms": 0.015,
+      "win32_last_error": 0
+    }
+  }
+}

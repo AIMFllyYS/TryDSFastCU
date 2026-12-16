@@ -1,0 +1,775 @@
+{
+  "text_baseline": {
+    "status": 200,
+    "http_version": "HTTP/2",
+    "ttft_ms": 552.8,
+    "total_ms": 907.1,
+    "tokens_per_sec": 166.5,
+    "usage": {
+      "prompt_tokens": 125,
+      "completion_tokens": 59,
+      "total_tokens": 184,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 125
+    },
+    "content": "{\"order_id\":\"DS-4821-73905\",\"meeting_room\":\"B-217\",\"actions\":[{\"type\":\"click\",\"target\":\"百度一下\",\"x\":523,\"y\":328},{\"type\":\"click\",\"target\":\"确认提交\",\"x\":500,\"y\":620}]}"
+  },
+  "single_frame": [
+    {
+      "res": "1920x1080",
+      "fmt": "JPEG",
+      "q": 60,
+      "kb": 47.1,
+      "encode_ms": 31.0,
+      "prompt_tokens": 1093,
+      "est_image_tokens": 968,
+      "cache_hit": 0,
+      "ttft_ms": 783.4,
+      "total_ms": 1057.5,
+      "comp_tokens": 59,
+      "tps": 215.3,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 2.2,
+        "search_btn_xy": [
+          697,
+          346
+        ],
+        "confirm_btn_err_norm": 1.4,
+        "confirm_btn_xy": [
+          822,
+          823
+        ]
+      }
+    },
+    {
+      "res": "1920x1080",
+      "fmt": "JPEG",
+      "q": 75,
+      "kb": 54.8,
+      "encode_ms": 7.8,
+      "prompt_tokens": 1093,
+      "est_image_tokens": 968,
+      "cache_hit": 0,
+      "ttft_ms": 798.3,
+      "total_ms": 1174.4,
+      "comp_tokens": 59,
+      "tps": 156.9,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 3.2,
+        "search_btn_xy": [
+          697,
+          347
+        ],
+        "confirm_btn_err_norm": 1.0,
+        "confirm_btn_xy": [
+          822,
+          822
+        ]
+      }
+    },
+    {
+      "res": "1920x1080",
+      "fmt": "JPEG",
+      "q": 85,
+      "kb": 64.0,
+      "encode_ms": 26.2,
+      "prompt_tokens": 1093,
+      "est_image_tokens": 968,
+      "cache_hit": 0,
+      "ttft_ms": 558.3,
+      "total_ms": 738.9,
+      "comp_tokens": 59,
+      "tps": 326.6,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 3.2,
+        "search_btn_xy": [
+          697,
+          347
+        ],
+        "confirm_btn_err_norm": 1.0,
+        "confirm_btn_xy": [
+          822,
+          822
+        ]
+      }
+    },
+    {
+      "res": "1920x1080",
+      "fmt": "WEBP",
+      "q": 60,
+      "kb": 19.3,
+      "encode_ms": 756.2,
+      "prompt_tokens": 1093,
+      "est_image_tokens": 968,
+      "cache_hit": 0,
+      "ttft_ms": 586.4,
+      "total_ms": 825.9,
+      "comp_tokens": 59,
+      "tps": 246.4,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 2.2,
+        "search_btn_xy": [
+          697,
+          346
+        ],
+        "confirm_btn_err_norm": 1.4,
+        "confirm_btn_xy": [
+          822,
+          823
+        ]
+      }
+    },
+    {
+      "res": "1920x1080",
+      "fmt": "WEBP",
+      "q": 75,
+      "kb": 21.2,
+      "encode_ms": 174.1,
+      "prompt_tokens": 1093,
+      "est_image_tokens": 968,
+      "cache_hit": 0,
+      "ttft_ms": 581.3,
+      "total_ms": 848.1,
+      "comp_tokens": 59,
+      "tps": 221.1,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 2.2,
+        "search_btn_xy": [
+          697,
+          346
+        ],
+        "confirm_btn_err_norm": 1.4,
+        "confirm_btn_xy": [
+          822,
+          823
+        ]
+      }
+    },
+    {
+      "res": "1280x720",
+      "fmt": "JPEG",
+      "q": 60,
+      "kb": 25.6,
+      "encode_ms": 3.8,
+      "prompt_tokens": 703,
+      "est_image_tokens": 578,
+      "cache_hit": 0,
+      "ttft_ms": 397.3,
+      "total_ms": 574.0,
+      "comp_tokens": 59,
+      "tps": 333.9,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 1.0,
+        "search_btn_xy": [
+          697,
+          344
+        ],
+        "confirm_btn_err_norm": 2.2,
+        "confirm_btn_xy": [
+          822,
+          820
+        ]
+      }
+    },
+    {
+      "res": "1280x720",
+      "fmt": "JPEG",
+      "q": 75,
+      "kb": 31.2,
+      "encode_ms": 3.3,
+      "prompt_tokens": 703,
+      "est_image_tokens": 578,
+      "cache_hit": 0,
+      "ttft_ms": 317.5,
+      "total_ms": 513.7,
+      "comp_tokens": 59,
+      "tps": 300.8,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 1.4,
+        "search_btn_xy": [
+          697,
+          343
+        ],
+        "confirm_btn_err_norm": 2.2,
+        "confirm_btn_xy": [
+          822,
+          820
+        ]
+      }
+    },
+    {
+      "res": "1280x720",
+      "fmt": "JPEG",
+      "q": 85,
+      "kb": 37.9,
+      "encode_ms": 3.3,
+      "prompt_tokens": 703,
+      "est_image_tokens": 578,
+      "cache_hit": 0,
+      "ttft_ms": 560.7,
+      "total_ms": 859.5,
+      "comp_tokens": 59,
+      "tps": 197.5,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 1.0,
+        "search_btn_xy": [
+          697,
+          344
+        ],
+        "confirm_btn_err_norm": 2.2,
+        "confirm_btn_xy": [
+          822,
+          820
+        ]
+      }
+    },
+    {
+      "res": "1280x720",
+      "fmt": "WEBP",
+      "q": 60,
+      "kb": 10.8,
+      "encode_ms": 76.8,
+      "prompt_tokens": 703,
+      "est_image_tokens": 578,
+      "cache_hit": 0,
+      "ttft_ms": 365.4,
+      "total_ms": 724.6,
+      "comp_tokens": 59,
+      "tps": 164.2,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 1.0,
+        "search_btn_xy": [
+          697,
+          344
+        ],
+        "confirm_btn_err_norm": 2.2,
+        "confirm_btn_xy": [
+          822,
+          820
+        ]
+      }
+    },
+    {
+      "res": "1280x720",
+      "fmt": "WEBP",
+      "q": 75,
+      "kb": 11.6,
+      "encode_ms": 79.0,
+      "prompt_tokens": 703,
+      "est_image_tokens": 578,
+      "cache_hit": 0,
+      "ttft_ms": 503.5,
+      "total_ms": 894.4,
+      "comp_tokens": 59,
+      "tps": 151.0,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 1.0,
+        "search_btn_xy": [
+          697,
+          344
+        ],
+        "confirm_btn_err_norm": 2.2,
+        "confirm_btn_xy": [
+          822,
+          820
+        ]
+      }
+    },
+    {
+      "res": "1024x576",
+      "fmt": "JPEG",
+      "q": 75,
+      "kb": 23.3,
+      "encode_ms": 3.5,
+      "prompt_tokens": 491,
+      "est_image_tokens": 366,
+      "cache_hit": 0,
+      "ttft_ms": 706.7,
+      "total_ms": 896.4,
+      "comp_tokens": 59,
+      "tps": 311.0,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 4.1,
+        "search_btn_xy": [
+          699,
+          340
+        ],
+        "confirm_btn_err_norm": 74.0,
+        "confirm_btn_xy": [
+          823,
+          748
+        ]
+      }
+    },
+    {
+      "res": "1024x576",
+      "fmt": "WEBP",
+      "q": 75,
+      "kb": 8.4,
+      "encode_ms": 63.2,
+      "prompt_tokens": 491,
+      "est_image_tokens": 366,
+      "cache_hit": 0,
+      "ttft_ms": 546.3,
+      "total_ms": 749.9,
+      "comp_tokens": 59,
+      "tps": 289.8,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 7.1,
+        "search_btn_xy": [
+          697,
+          337
+        ],
+        "confirm_btn_err_norm": 74.0,
+        "confirm_btn_xy": [
+          823,
+          748
+        ]
+      }
+    },
+    {
+      "res": "800x450",
+      "fmt": "JPEG",
+      "q": 60,
+      "kb": 13.5,
+      "encode_ms": 2.8,
+      "prompt_tokens": 358,
+      "est_image_tokens": 233,
+      "cache_hit": 0,
+      "ttft_ms": 328.8,
+      "total_ms": 707.2,
+      "comp_tokens": 59,
+      "tps": 155.9,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 6.3,
+        "search_btn_xy": [
+          696,
+          350
+        ],
+        "confirm_btn_err_norm": 8.2,
+        "confirm_btn_xy": [
+          815,
+          820
+        ]
+      }
+    },
+    {
+      "res": "800x450",
+      "fmt": "JPEG",
+      "q": 75,
+      "kb": 16.3,
+      "encode_ms": 1.7,
+      "prompt_tokens": 358,
+      "est_image_tokens": 233,
+      "cache_hit": 0,
+      "ttft_ms": 416.9,
+      "total_ms": 651.6,
+      "comp_tokens": 59,
+      "tps": 251.3,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": false,
+        "search_btn_err_norm": 6.3,
+        "search_btn_xy": [
+          696,
+          350
+        ],
+        "confirm_btn_err_norm": 8.2,
+        "confirm_btn_xy": [
+          815,
+          820
+        ]
+      }
+    },
+    {
+      "res": "800x450",
+      "fmt": "WEBP",
+      "q": 75,
+      "kb": 5.8,
+      "encode_ms": 28.8,
+      "prompt_tokens": 358,
+      "est_image_tokens": 233,
+      "cache_hit": 0,
+      "ttft_ms": 418.4,
+      "total_ms": 874.0,
+      "comp_tokens": 59,
+      "tps": 129.5,
+      "acc": {
+        "json_ok": true,
+        "order_id_ok": true,
+        "room_ok": true,
+        "search_btn_err_norm": 2.2,
+        "search_btn_xy": [
+          696,
+          345
+        ],
+        "confirm_btn_err_norm": 8.2,
+        "confirm_btn_xy": [
+          815,
+          820
+        ]
+      }
+    }
+  ],
+  "collage_3x3": [
+    {
+      "res": "1920x1080",
+      "cell_res": "640x360",
+      "fmt": "JPEG",
+      "q": 75,
+      "kb": 133.9,
+      "encode_ms": 9.3,
+      "prompt_tokens": 1146,
+      "est_image_tokens": 968,
+      "cache_hit": 0,
+      "ttft_ms": 636.3,
+      "total_ms": 1178.1,
+      "comp_tokens": 70,
+      "tps": 129.2,
+      "acc": {
+        "json_ok": true,
+        "f1_order_ok": false,
+        "f2_aqi_ok": true,
+        "f3_thu_ok": false,
+        "f4_scale_ok": true,
+        "f9_tag": "F9"
+      },
+      "parsed": {
+        "f1_order_id": "DD-2026-00421",
+        "f2_aqi": 32,
+        "f3_thu_weather": "14°C 晴",
+        "f4_scale": "125%",
+        "latest_frame_tag": "F9",
+        "actions": [
+          {
+            "type": "click",
+            "target": "确认提交",
+            "x": 940,
+            "y": 940
+          }
+        ]
+      }
+    },
+    {
+      "res": "1920x1080",
+      "cell_res": "640x360",
+      "fmt": "JPEG",
+      "q": 85,
+      "kb": 162.4,
+      "encode_ms": 10.7,
+      "prompt_tokens": 1146,
+      "est_image_tokens": 968,
+      "cache_hit": 0,
+      "ttft_ms": 847.0,
+      "total_ms": 1284.7,
+      "comp_tokens": 70,
+      "tps": 159.9,
+      "acc": {
+        "json_ok": true,
+        "f1_order_ok": false,
+        "f2_aqi_ok": true,
+        "f3_thu_ok": false,
+        "f4_scale_ok": true,
+        "f9_tag": "F9"
+      },
+      "parsed": {
+        "f1_order_id": "DD-2026-0402",
+        "f2_aqi": 32,
+        "f3_thu_weather": "16°C 多云",
+        "f4_scale": "125%",
+        "latest_frame_tag": "F9",
+        "actions": [
+          {
+            "type": "click",
+            "target": "确认提交",
+            "x": 940,
+            "y": 940
+          }
+        ]
+      }
+    },
+    {
+      "res": "1920x1080",
+      "cell_res": "640x360",
+      "fmt": "WEBP",
+      "q": 75,
+      "kb": 43.1,
+      "encode_ms": 203.2,
+      "prompt_tokens": 1146,
+      "est_image_tokens": 968,
+      "cache_hit": 0,
+      "ttft_ms": 669.7,
+      "total_ms": 910.0,
+      "comp_tokens": 72,
+      "tps": 299.6,
+      "acc": {
+        "json_ok": true,
+        "f1_order_ok": false,
+        "f2_aqi_ok": true,
+        "f3_thu_ok": false,
+        "f4_scale_ok": true,
+        "f9_tag": "F9"
+      },
+      "parsed": {
+        "f1_order_id": "DD-2026-00421",
+        "f2_aqi": 32,
+        "f3_thu_weather": "周四 16°C 多云",
+        "f4_scale": "125%",
+        "latest_frame_tag": "F9",
+        "actions": [
+          {
+            "type": "click",
+            "target": "确认提交",
+            "x": 940,
+            "y": 940
+          }
+        ]
+      }
+    },
+    {
+      "res": "1536x864",
+      "cell_res": "512x288",
+      "fmt": "JPEG",
+      "q": 75,
+      "kb": 98.8,
+      "encode_ms": 7.2,
+      "prompt_tokens": 978,
+      "est_image_tokens": 800,
+      "cache_hit": 0,
+      "ttft_ms": 804.5,
+      "total_ms": 1027.5,
+      "comp_tokens": 61,
+      "tps": 273.6,
+      "acc": {
+        "json_ok": true,
+        "f1_order_ok": false,
+        "f2_aqi_ok": true,
+        "f3_thu_ok": false,
+        "f4_scale_ok": true,
+        "f9_tag": "F9"
+      },
+      "parsed": {
+        "f1_order_id": "",
+        "f2_aqi": "32",
+        "f3_thu_weather": "14°C",
+        "f4_scale": "125%",
+        "latest_frame_tag": "F9",
+        "actions": [
+          {
+            "type": "click",
+            "target": "确认提交",
+            "x": 940,
+            "y": 900
+          }
+        ]
+      }
+    },
+    {
+      "res": "1536x864",
+      "cell_res": "512x288",
+      "fmt": "WEBP",
+      "q": 75,
+      "kb": 31.9,
+      "encode_ms": 109.2,
+      "prompt_tokens": 978,
+      "est_image_tokens": 800,
+      "cache_hit": 0,
+      "ttft_ms": 783.5,
+      "total_ms": 1008.3,
+      "comp_tokens": 63,
+      "tps": 280.3,
+      "acc": {
+        "json_ok": true,
+        "f1_order_ok": false,
+        "f2_aqi_ok": true,
+        "f3_thu_ok": false,
+        "f4_scale_ok": true,
+        "f9_tag": "F9"
+      },
+      "parsed": {
+        "f1_order_id": "",
+        "f2_aqi": "32",
+        "f3_thu_weather": "14°C 晴",
+        "f4_scale": "125%",
+        "latest_frame_tag": "F9",
+        "actions": [
+          {
+            "type": "click",
+            "target": "确认提交",
+            "x": 940,
+            "y": 900
+          }
+        ]
+      }
+    },
+    {
+      "res": "1280x720",
+      "cell_res": "426x240",
+      "fmt": "JPEG",
+      "q": 75,
+      "kb": 76.5,
+      "encode_ms": 4.8,
+      "prompt_tokens": 756,
+      "est_image_tokens": 578,
+      "cache_hit": 0,
+      "ttft_ms": 579.0,
+      "total_ms": 976.3,
+      "comp_tokens": 57,
+      "tps": 143.5,
+      "acc": {
+        "json_ok": true,
+        "f1_order_ok": false,
+        "f2_aqi_ok": false,
+        "f3_thu_ok": false,
+        "f4_scale_ok": false,
+        "f9_tag": "F9"
+      },
+      "parsed": {
+        "f1_order_id": "",
+        "f2_aqi": "",
+        "f3_thu_weather": "",
+        "f4_scale": "100%",
+        "latest_frame_tag": "F9",
+        "actions": [
+          {
+            "type": "click",
+            "target": "确认提交",
+            "x": 940,
+            "y": 940
+          }
+        ]
+      }
+    },
+    {
+      "res": "1280x720",
+      "cell_res": "426x240",
+      "fmt": "WEBP",
+      "q": 75,
+      "kb": 24.8,
+      "encode_ms": 128.2,
+      "prompt_tokens": 756,
+      "est_image_tokens": 578,
+      "cache_hit": 0,
+      "ttft_ms": 654.2,
+      "total_ms": 1035.7,
+      "comp_tokens": 72,
+      "tps": 188.7,
+      "acc": {
+        "json_ok": true,
+        "f1_order_ok": false,
+        "f2_aqi_ok": false,
+        "f3_thu_ok": false,
+        "f4_scale_ok": false,
+        "f9_tag": "F9"
+      },
+      "parsed": {
+        "f1_order_id": "BD-2026-0418",
+        "f2_aqi": 42,
+        "f3_thu_weather": "晴转多云 14°C",
+        "f4_scale": "120%",
+        "latest_frame_tag": "F9",
+        "actions": [
+          {
+            "type": "click",
+            "target": "确认提交",
+            "x": 940,
+            "y": 940
+          }
+        ]
+      }
+    }
+  ],
+  "real_desktop": [
+    {
+      "res": "1707x1067",
+      "fmt": "JPEG",
+      "q": 75,
+      "kb": 106.4,
+      "prompt_tokens": 1047,
+      "cache_hit": 0,
+      "ttft_ms": 656.0,
+      "total_ms": 1451.2,
+      "tps": 119.5,
+      "content_preview": "[REDACTED_REAL_DESKTOP_TEXT_VERIFIED_OK]"
+    },
+    {
+      "res": "1280x800",
+      "fmt": "JPEG",
+      "q": 75,
+      "kb": 70.2,
+      "prompt_tokens": 727,
+      "cache_hit": 0,
+      "ttft_ms": 516.4,
+      "total_ms": 1201.3,
+      "tps": 137.2,
+      "content_preview": "[REDACTED_REAL_DESKTOP_TEXT_VERIFIED_OK]"
+    },
+    {
+      "res": "1280x800",
+      "fmt": "WEBP",
+      "q": 75,
+      "kb": 39.9,
+      "prompt_tokens": 727,
+      "cache_hit": 0,
+      "ttft_ms": 814.2,
+      "total_ms": 1196.6,
+      "tps": 245.8,
+      "content_preview": "[REDACTED_REAL_DESKTOP_TEXT_VERIFIED_OK]"
+    },
+    {
+      "res": "1024x640",
+      "fmt": "JPEG",
+      "q": 75,
+      "kb": 50.6,
+      "prompt_tokens": 503,
+      "cache_hit": 0,
+      "ttft_ms": 399.8,
+      "total_ms": 747.1,
+      "tps": 270.7,
+      "content_preview": "[REDACTED_REAL_DESKTOP_TEXT_VERIFIED_OK]"
+    }
+  ]
+}

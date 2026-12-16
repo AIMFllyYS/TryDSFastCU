@@ -1,0 +1,122 @@
+{
+  "sapi_persistent_ps": {
+    "name": "SAPI System.Speech (Persistent PS Worker)",
+    "ok": true,
+    "startup_ms": 452.4,
+    "ready": "READY:Microsoft Huihui Desktop",
+    "runs": [
+      {
+        "idx": 0,
+        "phrase": "好，我先打开浏览器帮你查天气",
+        "chars": 14,
+        "synth_ms": 26.4,
+        "bytes": 113586,
+        "sample_rate": 16000,
+        "channels": 1,
+        "sampwidth": 2,
+        "duration_ms": 3549.6,
+        "rms": 2211.4,
+        "format": "pcm16"
+      },
+      {
+        "idx": 1,
+        "phrase": "后台已核实无误",
+        "chars": 7,
+        "synth_ms": 9.0,
+        "bytes": 62546,
+        "sample_rate": 16000,
+        "channels": 1,
+        "sampwidth": 2,
+        "duration_ms": 1954.6,
+        "rms": 1716.1,
+        "format": "pcm16"
+      },
+      {
+        "idx": 2,
+        "phrase": "检测到弹窗遮挡，我先帮你按 Esc 关掉再继续。",
+        "chars": 24,
+        "synth_ms": 27.0,
+        "bytes": 147718,
+        "sample_rate": 16000,
+        "channels": 1,
+        "sampwidth": 2,
+        "duration_ms": 4616.2,
+        "rms": 2545.3,
+        "format": "pcm16"
+      },
+      {
+        "idx": 3,
+        "phrase": "Opening browser to check today's weather.",
+        "chars": 41,
+        "synth_ms": 15.5,
+        "bytes": 85972,
+        "sample_rate": 16000,
+        "channels": 1,
+        "sampwidth": 2,
+        "duration_ms": 2686.6,
+        "rms": 1235.2,
+        "format": "pcm16"
+      }
+    ]
+  },
+  "winrt_onecore_ps": {
+    "name": "WinRT OneCore SpeechSynthesizer (Persistent PS Worker)",
+    "ok": true,
+    "startup_ms": 467.5,
+    "ready": "READY:Microsoft Yaoyao | ALL=Microsoft David (en-US); Microsoft Zira (en-US); Microsoft Huihui (zh-CN); Microsoft Yaoyao (zh-CN); Microsoft Kangkang (zh-CN); Microsoft Mark (en-US)",
+    "runs": [
+      {
+        "idx": 0,
+        "phrase": "好，我先打开浏览器帮你查天气",
+        "chars": 14,
+        "synth_ms": 98.8,
+        "bytes": 129254,
+        "sample_rate": 16000,
+        "channels": 1,
+        "sampwidth": 2,
+        "duration_ms": 4037.8,
+        "rms": 2503.7,
+        "format": "wav"
+      },
+      {
+        "idx": 1,
+        "phrase": "后台已核实无误",
+        "chars": 7,
+        "synth_ms": 9.5,
+        "bytes": 75338,
+        "sample_rate": 16000,
+        "channels": 1,
+        "sampwidth": 2,
+        "duration_ms": 2352.9,
+        "rms": 2435.0,
+        "format": "wav"
+      },
+      {
+        "idx": 2,
+        "phrase": "检测到弹窗遮挡，我先帮你按 Esc 关掉再继续。",
+        "chars": 24,
+        "synth_ms": 24.3,
+        "bytes": 173626,
+        "sample_rate": 16000,
+        "channels": 1,
+        "sampwidth": 2,
+        "duration_ms": 5424.4,
+        "rms": 2935.6,
+        "format": "wav"
+      },
+      {
+        "idx": 3,
+        "phrase": "Opening browser to check today's weather.",
+        "chars": 41,
+        "synth_ms": 25.7,
+        "bytes": 112094,
+        "sample_rate": 16000,
+        "channels": 1,
+        "sampwidth": 2,
+        "duration_ms": 3501.5,
+        "rms": 2854.7,
+        "format": "wav"
+      }
+    ]
+  }
+}
