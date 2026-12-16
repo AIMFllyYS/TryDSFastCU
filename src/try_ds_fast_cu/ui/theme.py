@@ -354,19 +354,29 @@ def verdict_visual(
     status: VerdictStatus | None,
     tokens: ThemeTokens | None = None,
 ) -> tuple[str, str]:
-    """Return `(short_badge_text, hex_color)` calibrated to `tokens`."""
+    """Return `(short_badge_text, hex_color)` calibrated to `tokens` (icon via `verdict_icon_name`)."""
     t = tokens or THEMES[ThemeId.IOS_LIGHT_GLASS]
     mapping: dict[str, tuple[str, str]] = {
-        "approve": ("✓ Approve", t.accent_emerald),
-        "guide": ("⚡ Guide", t.accent_primary),
-        "correct": ("⚠ Correct", t.accent_amber),
-        "abort": ("⛔ Abort", t.accent_rose),
-        "need_confirm": ("🛡 Confirm", t.accent_amber),
+        "approve": ("Approve", t.accent_emerald),
+        "guide": ("Guide", t.accent_primary),
+        "correct": ("Correct", t.accent_amber),
+        "abort": ("Abort", t.accent_rose),
+        "need_confirm": ("Confirm", t.accent_amber),
     }
     if status is None:
-        return ("● Verifier", t.text_muted)
-    return mapping.get(status, (f"● {status}", t.text_secondary))
+        return ("Verifier", t.text_muted)
+    return mapping.get(status, (f"{status}", t.text_secondary))
 
+
+def verdict_icon_name(status: VerdictStatus | None) -> str:
+    """SVG icon name (see `ui/icons.py`) paired with `verdict_visual`."""
+    return {
+        "approve": "check-circle",
+        "guide": "zap",
+        "correct": "alert",
+        "abort": "x-circle",
+        "need_confirm": "shield",
+    }.get(str(status.value if hasattr(status, "value") else status), "dot")
 
 def event_kind_visual(
     kind: TraceEventKind | str,

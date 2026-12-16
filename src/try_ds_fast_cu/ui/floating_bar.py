@@ -7,8 +7,12 @@ Features:
 - Seamless Voice / Direct Text toggle saving & restoring `prev_hwnd` on Enter / Esc.
 - `WDA_EXCLUDEFROMCAPTURE (0x11)` applied safely (guarded under `offscreen`).
 - Live animated RMS mic bars, distilled thought / ASR / latency & KV% ticker, Verifier badge,
-  TTS Mute/Speaking toggle (`🔊`/`🔇`), Thinking HUD toggle (`🧠`), Push-to-Talk, Pause/Resume,
+  TTS Mute/Speaking toggle, Thinking HUD toggle, Push-to-Talk, Pause/Resume,
   Emergency Stop, Trace Inspector toggle, Exit button, and frosted Inline Confirm Drawer.
+- All glyphs are inline SVG (`ui/icons.py`); secondary controls are icon-only with shortcut
+  hints in tooltips. In-app shortcuts: Alt+M mode, Alt+T TTS, Alt+H HUD, Alt+P pause,
+  Alt+I inspector, Ctrl+Enter approve / Esc reject (confirm drawer), Up/Down text history,
+  double-click the pill to re-centre.
 """
 
 from __future__ import annotations
@@ -17,14 +21,17 @@ import ctypes
 import sys
 from collections.abc import Callable
 
-from PySide6.QtCore import QEvent, QPoint, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QPropertyAnimation, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
+    QHideEvent,
     QKeyEvent,
+    QKeySequence,
     QLinearGradient,
     QMouseEvent,
     QPainter,
     QPen,
+    QShortcut,
     QShowEvent,
 )
 from PySide6.QtWidgets import (
@@ -67,14 +74,46 @@ from .bridge import (
     default_set_exclude_from_capture,
     is_offscreen_platform,
 )
+from .icons import icon_pixmap, set_button_icon
 from .theme import (
     ThemeTokens,
     color_with_alpha,
     get_theme_tokens,
     rgba_str,
     state_visual,
+    verdict_icon_name,
     verdict_visual,
 )
+
+# In-app shortcut map (also surfaced in tooltips). Global hotkeys live in `actuator/safety.py`.
+SHORTCUT_MODE = "Alt+M"
+SHORTCUT_TTS = "Alt+T"
+SHORTCUT_HUD = "Alt+H"
+SHORTCUT_PAUSE = "Alt+P"
+SHORTCUT_TRACE = "Alt+I"
+SHORTCUT_APPROVE = "Ctrl+Return"
+SHORTCUT_REJECT = "Esc"
+
+_STATE_ICON: dict[EngineState, str] = {
+    EngineState.IDLE: "mic",
+    EngineState.LISTENING: "mic",
+    EngineState.TRANSCRIBING: "mic",
+    EngineState.FAST_STREAMING: "zap",
+    EngineState.EXECUTING: "zap",
+    EngineState.BURST_CAPTURING: "image-stack",
+    EngineState.AWAITING_CONFIRM: "shield",
+    EngineState.PAUSED_BY_USER: "pause",
+    EngineState.ERROR: "x-circle",
+}
+
+
+def _tip(text: str, keys: str = "") -> str:
+    return f"{text}  ({keys})" if keys else text
+
+
+def _pretty_hotkey(spec: str) -> str:
+    parts = [p.strip() for p in str(spec or "").split("+") if p.strip()]
+    return "+".join(p.upper() if len(p) <= 3 and p.lower().startswith("f") else p.capitalize() for p in parts)
 
 if sys.platform == "win32":
     import ctypes.wintypes as _wt
@@ -150,6 +189,50 @@ class _AudioPillMeter(QWidget):
         p.end()
 
 
+class _IconBadge(QFrame):
+    """Compact tinted badge: SVG icon + short text (replaces emoji-prefixed QLabel badges)."""
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(7, 2, 9, 2)
+        lay.setSpacing(5)
+        self._icon = QLabel(self)
+        self._icon.setFixedSize(13, 13)
+        self._text = QLabel(text, self)
+        lay.addWidget(self._icon)
+        lay.addWidget(self._text)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setFixedHeight(24)
+
+    def text(self) -> str:
+        return self._text.text()
+
+    def set_visual(self, text: str, hex_color: str, icon: str, *, is_dark: bool) -> None:
+        self._text.setText(text)
+        c = QColor(hex_color)
+        bg_alpha = 46 if is_dark else 28
+        bd_alpha = 150 if is_dark else 105
+        self.setStyleSheet(
+            f"_IconBadge {{ background-color: rgba({c.red()}, {c.green()}, {c.blue()}, {bg_alpha});"
+            f" border: 1px solid rgba({c.red()}, {c.green()}, {c.blue()}, {bd_alpha});"
+            " border-radius: 12px; }}"
+        )
+        self._text.setStyleSheet(
+            f"color: {hex_color}; font-size: 11px; font-weight: 700; background: transparent;"
+        )
+        self._icon.setPixmap(icon_pixmap(icon, hex_color, 13, 2.2))
+
+
+class _PillDivider(QFrame):
+    """1px vertical hairline separating telemetry from controls."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("pillDivider")
+        self.setFixedSize(1, 18)
+
+
 class _PillShellFrame(QFrame):
     """Painted iOS frosted glass capsule with specular 1px inner rim & ambient shadow."""
 
@@ -209,11 +292,20 @@ class _PillShellFrame(QFrame):
 class _DrawerShellFrame(QFrame):
     """Painted frosted glass card for the expandable safety confirmation / warning drawer."""
 
+    clicked = Signal()
+
     def __init__(self, tokens: ThemeTokens, accent_hex: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._tokens = tokens
         self._accent_color = QColor(accent_hex)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+            event.accept()
+            return
+        super().mousePressEvent(event)
 
     def apply_theme_tokens(self, tokens: ThemeTokens) -> None:
         self._tokens = tokens
@@ -289,11 +381,17 @@ class FloatingTopBar(QWidget):
         self._hud_enabled: bool = bool(self._config.ui.show_thinking_hud)
         self._last_verdict_status: VerdictStatus | None = None
         self._pending_confirm: ConfirmRequestEvent | None = None
+        self._warning_severity_color: str = ""
+        self._warning_icon_name: str = "alert"
         self._last_latency_ms: float = 0.0
         self._last_kv_ratio: float | None = None
         self._last_ticker_base: str = "就绪 · 说出指令或切换文本"
+        self._last_ticker_icon: str = "mic"
+        self._text_history: list[str] = []
+        self._history_cursor: int = 0
         self._drag_active: bool = False
         self._drag_offset_x: int = 0
+        self._fade_anim: QPropertyAnimation | None = None
 
         self.setWindowTitle("TryDeepSeekFastComputerUse Floating Bar")
         self.setWindowFlags(
@@ -308,6 +406,7 @@ class FloatingTopBar(QWidget):
 
         self._build_ui()
         self.apply_theme_tokens(self._tokens)
+        self._install_shortcuts()
 
         self._warning_timer = QTimer(self)
         self._warning_timer.setSingleShot(True)
@@ -384,7 +483,7 @@ class FloatingTopBar(QWidget):
 
         self.mode_btn = QPushButton("语音", self.pill_shell)
         self.mode_btn.setObjectName("pillModeBtn")
-        self.mode_btn.setToolTip("切换 语音流式 / 直接文本输入 模式")
+        self.mode_btn.setToolTip(_tip("切换 语音 / 文本 输入", SHORTCUT_MODE))
         self.mode_btn.setFixedHeight(28)
         self.mode_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.mode_btn.clicked.connect(self.toggle_input_mode)
@@ -392,6 +491,7 @@ class FloatingTopBar(QWidget):
 
         self.ptt_btn = QPushButton("按住说话", self.pill_shell)
         self.ptt_btn.setObjectName("pillPttBtn")
+        self.ptt_btn.setToolTip("按住说话，松开发送")
         self.ptt_btn.setFixedHeight(28)
         self.ptt_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.ptt_btn.pressed.connect(self._on_ptt_pressed)
@@ -408,7 +508,10 @@ class FloatingTopBar(QWidget):
         ticker_page.setStyleSheet("background: transparent;")
         ticker_layout = QHBoxLayout(ticker_page)
         ticker_layout.setContentsMargins(2, 0, 2, 0)
-        ticker_layout.setSpacing(6)
+        ticker_layout.setSpacing(7)
+        self.ticker_icon = QLabel(ticker_page)
+        self.ticker_icon.setFixedSize(15, 15)
+        ticker_layout.addWidget(self.ticker_icon)
         self.ticker_label = QLabel(self._last_ticker_base, ticker_page)
         self.ticker_label.setObjectName("pillTicker")
         self.ticker_label.setMinimumWidth(140)
@@ -422,7 +525,7 @@ class FloatingTopBar(QWidget):
         text_layout.setSpacing(4)
         self.text_input = QLineEdit(text_page)
         self.text_input.setObjectName("pillTextInput")
-        self.text_input.setPlaceholderText("输入指令，回车执行 (Esc 取消)...")
+        self.text_input.setPlaceholderText("输入指令，Enter 发送 · Esc 返回语音 · ↑↓ 历史")
         self.text_input.setFixedHeight(28)
         self.text_input.returnPressed.connect(self._on_text_return_pressed)
         self.text_input.installEventFilter(self)
@@ -430,6 +533,7 @@ class FloatingTopBar(QWidget):
 
         self.send_text_btn = QPushButton("发送", text_page)
         self.send_text_btn.setObjectName("pillSendBtn")
+        self.send_text_btn.setToolTip(_tip("发送指令", "Enter"))
         self.send_text_btn.setFixedHeight(26)
         self.send_text_btn.clicked.connect(self._on_text_return_pressed)
         text_layout.addWidget(self.send_text_btn)
@@ -438,62 +542,63 @@ class FloatingTopBar(QWidget):
         pill_layout.addWidget(self.center_stack, 1)
 
         # Verifier Status Badge
-        self.verifier_badge = QLabel("● Verifier", self.pill_shell)
+        self.verifier_badge = _IconBadge("Verifier", self.pill_shell)
         self.verifier_badge.setObjectName("pillVerifierBadge")
-        self.verifier_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.verifier_badge.setToolTip("后台 Verifier 策略裁决状态")
         pill_layout.addWidget(self.verifier_badge)
 
+        pill_layout.addWidget(_PillDivider(self.pill_shell))
+
+        def _icon_btn(name: str, obj: str, tip: str, *, checkable: bool = False, w: int = 30) -> QPushButton:
+            b = QPushButton("", self.pill_shell)
+            b.setObjectName(obj)
+            b.setCheckable(checkable)
+            b.setToolTip(tip)
+            b.setFixedSize(w, 28)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setProperty("icon_name", name)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            return b
+
         # TTS Mute/Unmute & Speaking Indicator Toggle
-        self.tts_btn = QPushButton("🔊" if self._tts_enabled else "🔇", self.pill_shell)
-        self.tts_btn.setObjectName("pillTtsBtn")
-        self.tts_btn.setCheckable(True)
+        self.tts_btn = _icon_btn("volume", "pillTtsBtn", _tip("语音播报 开 / 关", SHORTCUT_TTS), checkable=True)
         self.tts_btn.setChecked(self._tts_enabled)
-        self.tts_btn.setToolTip("切换实时语音播报 (TTS 静音 / 播报)")
-        self.tts_btn.setFixedSize(32, 28)
         self.tts_btn.toggled.connect(self._on_tts_btn_toggled)
         pill_layout.addWidget(self.tts_btn)
 
         # Thinking HUD Toggle
-        self.hud_btn = QPushButton("🧠", self.pill_shell)
-        self.hud_btn.setObjectName("pillHudBtn")
-        self.hud_btn.setCheckable(True)
+        self.hud_btn = _icon_btn("sparkles", "pillHudBtn", _tip("显示 / 隐藏 AI 思考浮窗", SHORTCUT_HUD), checkable=True)
         self.hud_btn.setChecked(self._hud_enabled)
-        self.hud_btn.setToolTip("显示 / 隐藏屏幕 AI 思考浮窗")
-        self.hud_btn.setFixedSize(32, 28)
         self.hud_btn.toggled.connect(self._on_hud_btn_toggled)
         pill_layout.addWidget(self.hud_btn)
 
         # Pause / Resume
-        self.pause_btn = QPushButton("⏸", self.pill_shell)
-        self.pause_btn.setObjectName("pillIconBtn")
-        self.pause_btn.setToolTip("暂停 / 继续执行")
-        self.pause_btn.setFixedSize(30, 28)
+        self.pause_btn = _icon_btn("pause", "pillIconBtn", _tip("暂停 / 继续执行", SHORTCUT_PAUSE))
         self.pause_btn.clicked.connect(self._on_pause_clicked)
         pill_layout.addWidget(self.pause_btn)
+
+        # Trace Inspector Toggle
+        self.trace_btn = _icon_btn("activity", "pillTraceBtn", _tip("上下文 / Trace 检查器", SHORTCUT_TRACE), checkable=True)
+        self.trace_btn.toggled.connect(self.trace_inspector_toggled.emit)
+        pill_layout.addWidget(self.trace_btn)
+
+        pill_layout.addWidget(_PillDivider(self.pill_shell))
 
         # Emergency Stop
         self.stop_btn = QPushButton("急停", self.pill_shell)
         self.stop_btn.setObjectName("pillStopBtn")
-        self.stop_btn.setToolTip("紧急停止 (Ctrl+Shift+F12)")
+        self.stop_btn.setProperty("icon_name", "stop")
+        self.stop_btn.setToolTip(
+            _tip("紧急停止", _pretty_hotkey(self._config.safety.emergency_hotkey) or "Ctrl+Shift+F12")
+        )
         self.stop_btn.setFixedHeight(28)
+        self.stop_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.stop_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.stop_btn.clicked.connect(self.emergency_stop_clicked.emit)
         pill_layout.addWidget(self.stop_btn)
 
-        # Trace Inspector Toggle
-        self.trace_btn = QPushButton("Trace", self.pill_shell)
-        self.trace_btn.setObjectName("pillTraceBtn")
-        self.trace_btn.setCheckable(True)
-        self.trace_btn.setToolTip("展开上下文 / Trace 检查器")
-        self.trace_btn.setFixedHeight(28)
-        self.trace_btn.toggled.connect(self.trace_inspector_toggled.emit)
-        pill_layout.addWidget(self.trace_btn)
-
         # Exit Streaming Mode
-        self.exit_btn = QPushButton("退出", self.pill_shell)
-        self.exit_btn.setObjectName("pillExitBtn")
-        self.exit_btn.setToolTip("退出流式模式并返回主控制面板")
-        self.exit_btn.setFixedHeight(28)
+        self.exit_btn = _icon_btn("log-out", "pillExitBtn", _tip("退出流式模式，返回控制面板", "Ctrl+Alt+S"))
         self.exit_btn.clicked.connect(self.exit_streaming_clicked.emit)
         pill_layout.addWidget(self.exit_btn)
 
@@ -506,9 +611,13 @@ class FloatingTopBar(QWidget):
         drawer_layout.setContentsMargins(16, 10, 14, 12)
         drawer_layout.setSpacing(10)
 
+        self.confirm_icon = QLabel(self.confirm_drawer)
+        self.confirm_icon.setFixedSize(20, 20)
+        drawer_layout.addWidget(self.confirm_icon, 0, Qt.AlignmentFlag.AlignTop)
+
         confirm_text_col = QVBoxLayout()
         confirm_text_col.setSpacing(2)
-        self.confirm_title = QLabel("⚠ 高危操作需要确认", self.confirm_drawer)
+        self.confirm_title = QLabel("高危操作需要确认", self.confirm_drawer)
         self.confirm_detail = QLabel("", self.confirm_drawer)
         self.confirm_detail.setWordWrap(True)
         confirm_text_col.addWidget(self.confirm_title)
@@ -517,12 +626,14 @@ class FloatingTopBar(QWidget):
 
         self.confirm_approve_btn = QPushButton("确认执行", self.confirm_drawer)
         self.confirm_approve_btn.setObjectName("confirmApproveBtn")
+        self.confirm_approve_btn.setToolTip(_tip("确认执行该动作", "Ctrl+Enter"))
         self.confirm_approve_btn.setFixedHeight(32)
         self.confirm_approve_btn.clicked.connect(lambda: self._resolve_confirm(True))
         drawer_layout.addWidget(self.confirm_approve_btn)
 
         self.confirm_reject_btn = QPushButton("取消拦截", self.confirm_drawer)
         self.confirm_reject_btn.setObjectName("confirmRejectBtn")
+        self.confirm_reject_btn.setToolTip(_tip("取消并拦截该动作", "Esc"))
         self.confirm_reject_btn.setFixedHeight(32)
         self.confirm_reject_btn.clicked.connect(lambda: self._resolve_confirm(False))
         drawer_layout.addWidget(self.confirm_reject_btn)
@@ -534,9 +645,16 @@ class FloatingTopBar(QWidget):
         self.warning_strip = _DrawerShellFrame(self._tokens, self._tokens.accent_rose_dot, self)
         self.warning_strip.setObjectName("warningStrip")
         warn_layout = QHBoxLayout(self.warning_strip)
-        warn_layout.setContentsMargins(16, 6, 14, 8)
+        warn_layout.setContentsMargins(14, 6, 14, 8)
+        warn_layout.setSpacing(8)
+        self.warning_icon = QLabel(self.warning_strip)
+        self.warning_icon.setFixedSize(16, 16)
+        warn_layout.addWidget(self.warning_icon)
         self.warning_label = QLabel("", self.warning_strip)
         warn_layout.addWidget(self.warning_label, 1)
+        self.warning_strip.setToolTip("点击关闭")
+        self.warning_strip.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.warning_strip.clicked.connect(self._hide_warning_strip)
         self.warning_strip.hide()
         root.addWidget(self.warning_strip)
 
@@ -634,8 +752,8 @@ class FloatingTopBar(QWidget):
                 background-color: {btn_bg};
                 color: {t.text_primary};
                 border: 1px solid {btn_bd};
-                border-radius: 13px;
-                padding: 2px 8px;
+                border-radius: 14px;
+                padding: 0px;
                 font-size: 12px;
                 font-weight: 600;
             }}
@@ -643,6 +761,21 @@ class FloatingTopBar(QWidget):
             QPushButton#pillExitBtn:hover, QPushButton#pillTtsBtn:hover,
             QPushButton#pillHudBtn:hover {{
                 background-color: {btn_hover};
+                border-color: {rgba_str(t.accent_primary, 0.38)};
+            }}
+            QPushButton#pillIconBtn:pressed, QPushButton#pillTraceBtn:pressed,
+            QPushButton#pillExitBtn:pressed, QPushButton#pillTtsBtn:pressed,
+            QPushButton#pillHudBtn:pressed {{
+                background-color: {rgba_str(t.accent_primary, 0.22)};
+            }}
+            QPushButton#pillIconBtn:focus, QPushButton#pillTraceBtn:focus,
+            QPushButton#pillExitBtn:focus, QPushButton#pillTtsBtn:focus,
+            QPushButton#pillHudBtn:focus {{
+                outline: none;
+            }}
+            QFrame#pillDivider {{
+                background-color: {btn_bd};
+                border: none;
             }}
             QPushButton#pillTraceBtn:checked, QPushButton#pillHudBtn:checked {{
                 background-color: {t.accent_primary_soft};
@@ -655,17 +788,20 @@ class FloatingTopBar(QWidget):
                 color: {t.accent_emerald};
             }}
             QPushButton#pillStopBtn {{
-                background-color: {rgba_str(t.accent_rose_dot, 0.16)};
+                background-color: {rgba_str(t.accent_rose_dot, 0.14)};
                 color: {t.accent_rose};
                 border: 1px solid {rgba_str(t.accent_rose_dot, 0.52)};
-                border-radius: 13px;
-                padding: 2px 10px;
+                border-radius: 14px;
+                padding: 2px 11px 2px 8px;
                 font-size: 12px;
                 font-weight: 700;
             }}
             QPushButton#pillStopBtn:hover {{
-                background-color: {t.accent_rose_dot};
-                color: #FFFFFF;
+                background-color: {rgba_str(t.accent_rose_dot, 0.30)};
+                border-color: {t.accent_rose_dot};
+            }}
+            QPushButton#pillStopBtn:pressed {{
+                background-color: {rgba_str(t.accent_rose_dot, 0.46)};
             }}
             QPushButton#confirmApproveBtn {{
                 background-color: {rgba_str(t.accent_emerald_dot, 0.18)};
@@ -695,6 +831,9 @@ class FloatingTopBar(QWidget):
         )
         self.set_verifier_status(self._last_verdict_status)
         self._sync_tts_button_visual()
+        self._refresh_icons()
+        self._set_ticker_icon(self._last_ticker_icon)
+        self._sync_confirm_icons()
 
     # ------------------------------------------------------------------
     # Geometry, Native Win32 No-Activate, & Capture Exclusion
@@ -758,6 +897,30 @@ class FloatingTopBar(QWidget):
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         self.apply_native_window_flags()
+        if not is_offscreen_platform():
+            if self._fade_anim is not None:
+                self._fade_anim.stop()
+            self.setWindowOpacity(0.0)
+            anim = QPropertyAnimation(self, b"windowOpacity", self)
+            anim.setDuration(160)
+            anim.setStartValue(0.0)
+            anim.setEndValue(1.0)
+            self._fade_anim = anim
+            anim.start()
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        if self._fade_anim is not None:
+            self._fade_anim.stop()
+        if not is_offscreen_platform():
+            self.setWindowOpacity(1.0)
+        super().hideEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.position_top_center()
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
 
     def nativeEvent(self, eventType: object, message: object) -> tuple[bool, int]:
         """Prevent Windows activation on click while in Voice Mode (`MA_NOACTIVATE`)."""
@@ -825,6 +988,7 @@ class FloatingTopBar(QWidget):
         else:
             self.mode_btn.setText("语音")
             self.center_stack.setCurrentIndex(0)
+        self._refresh_icons()
 
     def enter_text_mode(self) -> int:
         """Switch pill to Direct Text Mode, saving prior foreground HWND & enabling focus."""
@@ -883,10 +1047,28 @@ class FloatingTopBar(QWidget):
     def eventFilter(self, watched: object, event: QEvent) -> bool:
         if watched is self.text_input and event.type() == QEvent.Type.KeyPress:
             key_event = event
-            if isinstance(key_event, QKeyEvent) and key_event.key() == Qt.Key.Key_Escape:
-                self.cancel_text_input()
-                return True
+            if isinstance(key_event, QKeyEvent):
+                if key_event.key() == Qt.Key.Key_Escape:
+                    self.cancel_text_input()
+                    return True
+                if key_event.key() == Qt.Key.Key_Up:
+                    self._recall_history(-1)
+                    return True
+                if key_event.key() == Qt.Key.Key_Down:
+                    self._recall_history(1)
+                    return True
         return super().eventFilter(watched, event)
+
+    def _recall_history(self, step: int) -> None:
+        """Walk previously submitted text commands with Up / Down (shell-style)."""
+        if not self._text_history:
+            return
+        self._history_cursor = max(0, min(len(self._text_history), self._history_cursor + step))
+        if self._history_cursor >= len(self._text_history):
+            self.text_input.clear()
+        else:
+            self.text_input.setText(self._text_history[self._history_cursor])
+            self.text_input.end(False)
 
     def cancel_text_input(self) -> None:
         self.text_input.clear()
@@ -897,8 +1079,11 @@ class FloatingTopBar(QWidget):
         self.text_input.clear()
         prev_hwnd = self.enter_voice_mode(restore_focus=True)
         if text:
-            self._last_ticker_base = f"文本指令: {text}"
-            self._refresh_ticker()
+            if not self._text_history or self._text_history[-1] != text:
+                self._text_history.append(text)
+                del self._text_history[:-30]
+            self._history_cursor = len(self._text_history)
+            self._set_ticker_base(f"文本指令: {text}", "keyboard")
             self.text_intent_submitted.emit(text, prev_hwnd)
 
     def _on_ptt_pressed(self) -> None:
@@ -911,8 +1096,79 @@ class FloatingTopBar(QWidget):
 
     def _on_pause_clicked(self) -> None:
         self._is_paused = not self._is_paused
-        self.pause_btn.setText("▶" if self._is_paused else "⏸")
+        self._sync_pause_visual()
         self.pause_toggled.emit(self._is_paused)
+
+    def _sync_pause_visual(self) -> None:
+        t = self._tokens
+        if self._is_paused:
+            set_button_icon(self.pause_btn, "play", t.accent_amber, 15)
+            self.pause_btn.setToolTip(_tip("继续执行", SHORTCUT_PAUSE))
+        else:
+            set_button_icon(self.pause_btn, "pause", t.text_secondary, 15)
+            self.pause_btn.setToolTip(_tip("暂停执行", SHORTCUT_PAUSE))
+
+    # ------------------------------------------------------------------
+    # Icons, Ticker & Shortcuts
+    # ------------------------------------------------------------------
+    def _refresh_icons(self) -> None:
+        t = self._tokens
+        in_text = self._input_mode == InputMode.TEXT
+        set_button_icon(self.mode_btn, "keyboard" if in_text else "mic", t.accent_primary, 15)
+        set_button_icon(self.ptt_btn, "mic", t.accent_emerald, 15)
+        set_button_icon(self.send_text_btn, "send", "#FFFFFF", 13)
+        set_button_icon(self.hud_btn, "sparkles", t.text_secondary, 16, on_color=t.accent_primary)
+        set_button_icon(self.trace_btn, "activity", t.text_secondary, 16, on_color=t.accent_primary)
+        set_button_icon(self.exit_btn, "log-out", t.text_secondary, 16)
+        set_button_icon(self.stop_btn, "stop", t.accent_rose, 13, stroke=2.4)
+        self._sync_pause_visual()
+        self._sync_tts_button_visual()
+
+    def _set_ticker_icon(self, name: str) -> None:
+        self._last_ticker_icon = name
+        self.ticker_icon.setPixmap(icon_pixmap(name, self._tokens.text_secondary, 15, 2.0))
+
+    def _set_ticker_base(self, text: str, icon: str) -> None:
+        self._last_ticker_base = text
+        self._set_ticker_icon(icon)
+        self._refresh_ticker()
+
+    def _sync_confirm_icons(self) -> None:
+        t = self._tokens
+        self.confirm_icon.setPixmap(icon_pixmap("shield", t.accent_amber, 20, 2.0))
+        sev = self._warning_severity_color or t.accent_amber_dot
+        self.warning_icon.setPixmap(icon_pixmap(self._warning_icon_name, sev, 16, 2.2))
+
+    def _install_shortcuts(self) -> None:
+        """In-app shortcuts (active while streaming pill is visible & an app window is focused)."""
+
+        def bind(keys: str, slot: Callable[[], None], *, app_wide: bool = True) -> QShortcut:
+            sc = QShortcut(QKeySequence(keys), self)
+            sc.setContext(
+                Qt.ShortcutContext.ApplicationShortcut if app_wide else Qt.ShortcutContext.WindowShortcut
+            )
+            if app_wide:
+                sc.activated.connect(lambda fn=slot: fn() if self.isVisible() else None)
+            else:
+                sc.activated.connect(slot)
+            return sc
+
+        self._shortcuts: dict[str, QShortcut] = {
+            "mode": bind(SHORTCUT_MODE, self.toggle_input_mode),
+            "tts": bind(SHORTCUT_TTS, self.tts_btn.toggle),
+            "hud": bind(SHORTCUT_HUD, self.hud_btn.toggle),
+            "pause": bind(SHORTCUT_PAUSE, self.pause_btn.click),
+            "trace": bind(SHORTCUT_TRACE, self.trace_btn.toggle),
+            "approve": bind(SHORTCUT_APPROVE, lambda: self._confirm_via_shortcut(True), app_wide=False),
+            "reject": bind(SHORTCUT_REJECT, lambda: self._confirm_via_shortcut(False), app_wide=False),
+        }
+
+    def _confirm_via_shortcut(self, approved: bool) -> None:
+        if self.confirm_drawer.isHidden():
+            if not approved and self._text_focus_active:
+                self.cancel_text_input()
+            return
+        self._resolve_confirm(approved)
 
     # ------------------------------------------------------------------
     # TTS & Thinking HUD Pill Controls
@@ -920,14 +1176,14 @@ class FloatingTopBar(QWidget):
     def _sync_tts_button_visual(self) -> None:
         t = self._tokens
         if not self._tts_enabled:
-            self.tts_btn.setText("🔇")
+            set_button_icon(self.tts_btn, "volume-off", t.text_muted, 16, on_color=t.accent_emerald)
             self.tts_btn.setStyleSheet("")
             return
-        self.tts_btn.setText("🔊")
+        set_button_icon(self.tts_btn, "volume", t.text_secondary, 16, on_color=t.accent_emerald)
         if self._tts_speaking:
             self.tts_btn.setStyleSheet(
-                f"background-color: {t.accent_emerald_dot}; color: #FFFFFF;"
-                f"border: 1px solid {t.accent_emerald}; border-radius: 13px; font-weight: 700;"
+                f"background-color: {rgba_str(t.accent_emerald_dot, 0.30)};"
+                f"border: 1px solid {t.accent_emerald_dot}; border-radius: 14px;"
             )
         else:
             self.tts_btn.setStyleSheet("")
@@ -954,7 +1210,7 @@ class FloatingTopBar(QWidget):
         if event.speaking and event.text:
             self.tts_btn.setToolTip(f"正在播报 ({event.provider}): {event.text}")
         else:
-            self.tts_btn.setToolTip("切换实时语音播报 (TTS 静音 / 播报)")
+            self.tts_btn.setToolTip(_tip("语音播报 开 / 关", SHORTCUT_TTS))
 
     def _on_hud_btn_toggled(self, checked: bool) -> None:
         self._hud_enabled = bool(checked)
@@ -976,8 +1232,8 @@ class FloatingTopBar(QWidget):
         if self._last_kv_ratio is not None:
             parts.append(f"KV {self._last_kv_ratio * 100.0:.0f}%")
         full_text = " · ".join(parts)
-        if len(full_text) > 54:
-            full_text = full_text[:53] + "…"
+        if len(full_text) > 60:
+            full_text = full_text[:59] + "…"
         self.ticker_label.setText(full_text)
         self.ticker_label.setToolTip(" · ".join(parts))
 
@@ -988,10 +1244,11 @@ class FloatingTopBar(QWidget):
         self.audio_meter.set_accent(hex_color)
 
         self._is_paused = event.state == EngineState.PAUSED_BY_USER
-        self.pause_btn.setText("▶" if self._is_paused else "⏸")
+        self._sync_pause_visual()
 
         detail = event.detail.strip()
         self._last_ticker_base = f"{label}: {detail}" if detail else label
+        self._set_ticker_icon(_STATE_ICON.get(event.state, "mic"))
         self._refresh_ticker()
 
         if event.state != EngineState.AWAITING_CONFIRM and not self.confirm_drawer.isHidden():
@@ -1000,25 +1257,22 @@ class FloatingTopBar(QWidget):
     def update_thinking(self, event: ThinkingUpdateEvent) -> None:
         headline = event.snapshot.headline.strip()
         if headline:
-            self._last_ticker_base = f"✦ {headline}"
-            self._refresh_ticker()
+            self._set_ticker_base(headline, "sparkles")
 
     def update_audio_level(self, event: AudioLevelEvent) -> None:
         self.audio_meter.set_level(event.rms_norm, event.is_speech)
 
     def update_transcript(self, event: TranscriptEvent) -> None:
-        prefix = "🎙" if event.is_final else "…"
         if event.rtt_ms > 0:
             self._last_latency_ms = event.rtt_ms
-        self._last_ticker_base = f"{prefix} {event.text.strip()}"
-        self._refresh_ticker()
+        text = event.text.strip()
+        self._set_ticker_base(text if event.is_final else f"{text}…", "mic" if event.is_final else "list")
 
     def update_action(self, event: ActionDispatchedEvent) -> None:
         desc = event.action.label or event.action.op
         if event.result.dry_run:
             desc = f"[Dry-Run] {desc}"
-        self._last_ticker_base = f"⚡ {desc}"
-        self._refresh_ticker()
+        self._set_ticker_base(desc, "zap")
 
     def update_verifier(self, event: VerifierUpdateEvent) -> None:
         if event.verdict is None:
@@ -1031,15 +1285,8 @@ class FloatingTopBar(QWidget):
     def set_verifier_status(self, status: VerdictStatus | None, tooltip: str = "") -> None:
         self._last_verdict_status = status
         text, hex_color = verdict_visual(status, self._tokens)
-        self.verifier_badge.setText(text)
-        c = QColor(hex_color)
-        bg_alpha = 46 if self._tokens.is_dark else 28
-        bd_alpha = 150 if self._tokens.is_dark else 105
-        self.verifier_badge.setStyleSheet(
-            f"background-color: rgba({c.red()}, {c.green()}, {c.blue()}, {bg_alpha});"
-            f"color: {hex_color};"
-            f"border: 1px solid rgba({c.red()}, {c.green()}, {c.blue()}, {bd_alpha});"
-            "border-radius: 12px; padding: 2px 8px; font-size: 11px; font-weight: 700;"
+        self.verifier_badge.set_visual(
+            text, hex_color, verdict_icon_name(status), is_dark=self._tokens.is_dark
         )
         if tooltip:
             self.verifier_badge.setToolTip(tooltip)
@@ -1063,7 +1310,7 @@ class FloatingTopBar(QWidget):
     def show_confirm_request(self, event: ConfirmRequestEvent) -> None:
         self._pending_confirm = event
         action_desc = event.action.label or event.action.op
-        self.confirm_title.setText(f"⚠ 高危操作确认 · {event.action.op}")
+        self.confirm_title.setText(f"高危操作确认 · {event.action.op}")
         detail = f"动作: {action_desc}  |  原因: {event.reason}" if event.reason else f"动作: {action_desc}"
         self.confirm_detail.setText(detail)
         self.confirm_drawer.set_accent_color(self._tokens.accent_amber_dot)
@@ -1087,6 +1334,9 @@ class FloatingTopBar(QWidget):
             "error": self._tokens.accent_rose_dot,
         }
         accent = color_map.get(event.severity, self._tokens.accent_amber_dot)
+        self._warning_severity_color = accent
+        self._warning_icon_name = {"info": "info", "error": "x-circle"}.get(event.severity, "alert")
+        self._sync_confirm_icons()
         self.warning_strip.set_accent_color(accent)
         self.warning_label.setText(event.message)
         self.warning_strip.show()
@@ -1094,8 +1344,11 @@ class FloatingTopBar(QWidget):
         self._warning_timer.start()
 
     def show_user_yield(self, event: UserYieldEvent) -> None:
-        msg = f"🖐 检测到人工接管 ({event.reason})，已自动暂停执行"
+        msg = f"检测到人工接管 ({event.reason})，已自动暂停执行"
+        self._warning_icon_name = "hand"
         self.show_warning_banner(WarningBannerEvent(message=msg, severity="warning"))
+        self._warning_icon_name = "hand"
+        self._sync_confirm_icons()
 
     def _hide_warning_strip(self) -> None:
         self.warning_strip.hide()

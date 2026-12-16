@@ -77,6 +77,7 @@ hiddenimports: list[str] = [
     "PySide6.QtCore",
     "PySide6.QtGui",
     "PySide6.QtWidgets",
+    "PySide6.QtSvg",  # ui/icons.py renders inline SVG icons via QSvgRenderer
     *collect_submodules("try_ds_fast_cu"),
 ]
 
@@ -112,8 +113,7 @@ excludes: list[str] = [
     "PySide6.QtPrintSupport",
     "PySide6.QtOpenGL",
     "PySide6.QtOpenGLWidgets",
-    "PySide6.QtSvg",
-    "PySide6.QtSvgWidgets",
+    "PySide6.QtSvgWidgets",  # (QtSvg itself is required by ui/icons.py)
     "PySide6.QtDBus",
     "PySide6.QtPositioning",
     "PySide6.QtSensors",
@@ -175,7 +175,6 @@ EXCLUDED_DLL_PREFIXES = (
     "qt6xml",
     "qt6printsupport",
     "qt6opengl",
-    "qt6svg",
     "qt6dbus",
     "qt6shadertools",
     "qt6virtualkeyboard",

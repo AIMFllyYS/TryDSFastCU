@@ -8,7 +8,7 @@
 
 - **iOS 浅色玻璃拟态 + 4 套实时切换主题 + 原生无滚轮误触菜单（零臃肿 UI 依赖）**：
   - 默认采用 **iOS 浅色玻璃拟态（`ios_light_glass`）**，支持在设置页一键无重启热切换 **4 套 WCAG 校验主题**：`iOS 浅色玻璃（默认）` / `iOS 深色液态玻璃` / `晴空薄荷浅玻璃` / `暖阳米白浅玻璃`。
-  - 基于轻量 LGPL `PySide6-Essentials` + Windows 11 原生 DWM Acrylic 毛玻璃（`DWMWA_SYSTEMBACKDROP_TYPE=3`、无缝标题栏着色 `DWMWA_CAPTION_COLOR` / `DWMWA_TEXT_COLOR`、原生圆角）+ 自研 iOS 玻璃组件套件（`IosToggleSwitch`、`IosGlassSelect` 原生弹出菜单、`IosSegmentedMenu` 5 分区点击导航栏、`NoWheelSlider`、`GlassCard`、`ThemeSwatchCard`、`GlassSpinBox`、`GlassVolumeBar`），所有菜单与数值控件均屏蔽鼠标滚轮误切换，5 大设置分类零滚动一键直达。
+  - 基于轻量 LGPL `PySide6-Essentials` + 内联 2× HiDPI SVG 图标库（`ui/icons.py`，彻底替换全部 Emoji，自动随主题重染）+ Windows 11 原生 DWM Acrylic 毛玻璃（`DWMWA_SYSTEMBACKDROP_TYPE=3`、无缝标题栏着色 `DWMWA_CAPTION_COLOR` / `DWMWA_TEXT_COLOR`、原生圆角）+ 自研 iOS 玻璃组件套件（`IosToggleSwitch`、`IosGlassSelect` 原生弹出菜单、`IosSegmentedMenu` 5 分区点击导航栏、`CollapsibleSection` 渐进式折叠高级项、`KeyCombo` 键帽速查、`NoWheelSlider`、`GlassCard`、`ThemeSwatchCard`、`GlassSpinBox`、`GlassVolumeBar`），所有菜单与数值控件均屏蔽鼠标滚轮误切换，5 大设置分类零滚动一键直达。
 - **硬件屏幕自动检测与统一 0px 坐标换算校准（`DisplayGeometry` & `CoordinateMapper`）**：
   - 动态探测本机物理分辨率、屏幕比例（`16:10` / `16:9` / `3:2` 等）、Per-Monitor DPI v2 缩放、逻辑尺寸、刷新率、任务栏占用与多屏虚拟桌面布局，并统一同步至 Vision、Actuator 与 Overlay。
   - Win32 `SendInput` 在多屏或非零原点桌面自动启用 `MOUSEEVENTF_VIRTUALDESK`，并在每次平滑移动后执行物理坐标校验与微米级 0px 校准，本机 `2560×1600 (16:10, 150% DPI)` 5 点实测落点误差 **`0 px`**。
@@ -32,7 +32,7 @@
   - 全套拟人化 Win32 `SendInput` 动作（点击、双击、右键/中键、悬停、缓动拖拽、横纵滚轮、针对 Win11 WinUI3/TSF 优化的节奏化 `KEYEVENTF_UNICODE` + 分阶段 15ms 修饰键保持 `Ctrl+V` 剪贴板无损恢复粘贴、快捷键、窗口聚焦、UIPI 管理员窗口检测），全链路采用与 DPI 解耦的 **`0..1000` 归一化坐标**（Per-Monitor DPI v2，0 像素往返误差）。
   - 全屏透明鼠标穿透批注层（`annotate_box` / `annotate_circle` / `annotate_arrow` / `annotate_callout` / `annotate_clear`），局部脏矩形脉动刷新仅耗时 **`0.059 ms`**（30 FPS 下 `<0.2%` CPU）。
 - **腾讯会议式顶栏悬浮条 + 全链路 Trace & 截图上下文透视器**：
-  - 悬浮条、批注层、思考浮窗与 Trace Inspector 全部支持 **`WDA_EXCLUDEFROMCAPTURE (0x11)`**，对 AI 截屏完全隐身；悬浮条内置 **`🔊/🔇` 语音播报静音开关** 与 **`🧠` 思考浮窗开关**。
+  - 悬浮条、批注层、思考浮窗与 Trace Inspector 全部支持 **`WDA_EXCLUDEFROMCAPTURE (0x11)`**，对 AI 截屏完全隐身；悬浮条内置 SVG 图标化语音播报静音、思考浮窗、暂停与 Trace 切换开关，支持平滑淡入、双击回中、文本指令 `↑ / ↓` 历史翻阅与全套应用内快捷键（`Alt+M/T/H/P/I`、`Ctrl+Enter` / `Esc`）。
   - Trace Inspector 实时展示每次调用耗时、TTFT、首个动作耗时、实时 **KV Cache 命中率 %**、思考提炼与 TTS 事件、后台 Verifier 思考链、原始 JSON，以及自适应缩放的**实际发送给 AI 的截图/拼图**与本地实时合成的 **1~9 宫格时间轴拼图**。
 - **多层即时人类接管、可控风险策略与安全刹车**：
   - **显式「允许全部风险操作」开关（`allow_all_risky_actions`）**：可在「安全与权限」页显式开启，跳过所有高危确认抽屉与 Verifier `need_confirm` 弹窗直达执行（顶栏同步亮起「全权限放行」琥珀标识）；关闭时默认在高危操作前弹出内联确认抽屉，支持点击或自然口语（如「确认执行」「取消吧」）确认。
@@ -61,6 +61,7 @@
 - 设计权衡与逐点批判分析：[docs/DECISION_ANALYSIS.md](docs/DECISION_ANALYSIS.md)
 - 系统架构、JSON Schema 与 Phase 4 模块契约：[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - iOS 浅色玻璃拟态与 4 主题 UI 设计报告：[docs/UI_GLASS_THEME_DESIGN.md](docs/UI_GLASS_THEME_DESIGN.md)
+- GUI SVG 图标、低密度布局与快捷键重构说明：[docs/GUI_REFRESH_HANDOFF.md](docs/GUI_REFRESH_HANDOFF.md)
 - DeepSeek API 实测报告（Vision / Dual-Track / ASR / KV Cache / Streaming JSON）：[benchmarks/api_probe_report.md](benchmarks/api_probe_report.md)
 - DeepSeek TTS 发现、并发语音对比与延迟压榨报告：[benchmarks/tts_and_latency_report.md](benchmarks/tts_and_latency_report.md)
 - Windows 本地系统基准报告（BitBlt / 拼图 / SendInput / PySide6 / 音频 VAD）：[benchmarks/sys_bench_report.md](benchmarks/sys_bench_report.md)
@@ -87,7 +88,7 @@
 在仓库根目录的 Windows PowerShell 5.1 中执行：
 
 ```powershell
-# 1. 一键生成原生中文安装包 dist\TryDeepSeekFastComputerUse-Setup-0.2.0-win64.exe + SHA256SUMS.txt
+# 1. 一键生成原生中文安装包 dist\TryDeepSeekFastComputerUse-Setup-0.3.0-win64.exe + SHA256SUMS.txt
 #    （自动先调用 build_exe.ps1，再调用本机 Inno Setup 6 ISCC.exe；若未安装 Inno Setup 可执行 winget install JRSoftware.InnoSetup）
 .\scripts\build_installer.ps1
 
@@ -102,7 +103,7 @@
 ```
 
 ### 3.4 桌面体验特性（安装版 & 便携版一致）
-- **Settings-First 驾驶舱**：打开即默认停留在 **`⚙ 核心设置`**（Tab 0），未配置 Key 时顶部显示首次使用引导条，填入 DeepSeek API Key 点击「保存到 `.env`」**零重启即时激活 LLM + ASR + TTS**；内置实时麦克风音量条。
+- **Settings-First 驾驶舱**：打开即默认停留在 **核心设置**（Tab 0），未配置 Key 时顶部显示首次使用引导条，填入 DeepSeek API Key 点击「保存到 `.env`」**零重启即时激活 LLM + ASR + TTS**；内置实时麦克风音量条与全套主窗口快捷键（`Ctrl+1/2/3`、`Alt+1..5`、`Ctrl+S`、`Ctrl+D`、`Ctrl+T`、`Ctrl+Shift+D`、`F5`）。
 - **系统托盘常驻 & 单实例互斥锁**：关闭主窗口默认缩至右下角托盘保持 `Ctrl+Alt+S` 随时可用；重复双击自动唤醒已有窗口。
 - **按需管理员重启（UIPI 提权）**：常规以普通权限（`asInvoker`）运行；需操控管理员窗口时可在设置页点击 **「以管理员身份重启」**。
 - **无控制台滚动日志**：日志自动写入 `data\app.log`（崩溃堆栈 `data\app_crash.log`），未捕获异常弹友好提示框，绝不静默闪退。

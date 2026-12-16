@@ -835,10 +835,10 @@ def test_main_window_diagnostics_settings_sessions_and_streaming(
         assert win.windowTitle() == WINDOW_TITLE
         assert win.brand_title.text() == WINDOW_TITLE
         assert win.page_stack.currentIndex() == TAB_SETTINGS
-        assert "✗" in win.api_key_chip.text()
+        assert win.api_key_chip.badge_key == "danger" and win.api_key_chip.icon_name == "x"
         assert win.onboarding_banner.isHidden() is False
-        assert "👋 欢迎使用！这是独立便携版" in win.onboarding_banner_lbl.text()
-        assert "✓" in win.mic_status_chip.text()
+        assert "欢迎使用！这是独立便携版" in win.onboarding_banner_lbl.text()
+        assert win.mic_status_chip.badge_key == "listening" and win.mic_status_chip.icon_name == "check"
         assert "普通" in win.privilege_chip.text()
 
         # Phase 5 defaults & updated TTS auto provider copy
@@ -887,7 +887,7 @@ def test_main_window_diagnostics_settings_sessions_and_streaming(
         saved_env = win.save_api_key()
         assert saved_env == env_path
         assert saved_keys == ["sk-test-secret-key-99999"]
-        assert "✓" in win.api_key_chip.text()
+        assert win.api_key_chip.badge_key == "listening" and win.api_key_chip.icon_name == "check"
         assert win.onboarding_banner.isHidden() is True
         assert "DEEPSEEK_API_KEY=sk-test-secret-key-99999" in env_path.read_text(encoding="utf-8")
 
@@ -1287,10 +1287,10 @@ def test_floating_bar_tts_hud_toggles_and_trace_thinking_tts_events(
     bar.thinking_hud_toggled.connect(hud_events.append)
 
     assert bar.is_tts_enabled is True
-    assert bar.tts_btn.text() == "🔊"
+    assert bar.tts_btn.text() == "" and bar.is_tts_enabled
     bar.tts_btn.click()
     assert bar.is_tts_enabled is False
-    assert bar.tts_btn.text() == "🔇"
+    assert bar.tts_btn.text() == "" and not bar.is_tts_enabled
     bar.tts_btn.click()
     assert bar.is_tts_enabled is True
     assert tts_events == [False, True]
@@ -1684,3 +1684,112 @@ def test_v020_native_ios_menus_wheel_safety_hw_display_and_allow_all_risky(
     finally:
         win.shutdown()
 
+
+
+def test_v030_svg_icons_density_shortcuts_and_cp1252_stdout(
+    qapp: QApplication,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify v0.3.0 SVG icon renderer, progressive disclosure, shortcuts, history, and cp1252 safety."""
+    import io
+
+    from PySide6.QtGui import QKeyEvent
+
+    from try_ds_fast_cu.main import _safe_stdout_write
+    from try_ds_fast_cu.ui.icons import ICON_NAMES, icon_pixmap, state_icon, svg_icon, svg_markup
+    from try_ds_fast_cu.ui.theme import get_theme_tokens
+    from try_ds_fast_cu.ui.widgets import CollapsibleSection, KeyCombo
+
+    # 1) Every inline SVG icon renders cleanly at 2x DPR
+    assert len(ICON_NAMES) >= 40
+    for name in ("mic", "volume", "volume-off", "sparkles", "shield", "palette", "check", "x"):
+        markup = svg_markup(name, "#007AFF")
+        assert "<svg" in markup and "#007AFF" in markup
+        pm = icon_pixmap(name, "#007AFF", 18)
+        assert not pm.isNull()
+        assert pm.devicePixelRatio() == 2.0
+    assert not svg_icon("sparkles", "#007AFF", 16).isNull()
+    assert not state_icon("volume", "#64748B", "#007AFF", 16).isNull()
+
+    # 2) KeyCombo & CollapsibleSection widgets
+    kc = KeyCombo("Ctrl+Shift+F12")
+    assert kc.combo == "Ctrl+Shift+F12"
+    kc.apply_theme_tokens(get_theme_tokens(ThemeId.IOS_DARK_GLASS))
+
+    sec = CollapsibleSection("高级参数", "summary", expanded=False)
+    assert sec.is_expanded() is False
+    assert sec.body.isHidden() is True
+    sec.header_btn.click()
+    assert sec.is_expanded() is True
+    assert sec.body.isHidden() is False
+    sec.apply_theme_tokens(get_theme_tokens(ThemeId.IOS_DARK_GLASS))
+
+    # 3) FloatingTopBar: hidden shortcuts do NOT fire; visible shortcuts & text history DO work
+    bar = FloatingTopBar(AppConfig())
+    assert bar.isVisible() is False
+    initial_tts = bar.is_tts_enabled
+    bar._shortcuts["tts"].activated.emit()
+    assert bar.is_tts_enabled == initial_tts  # guarded while hidden!
+
+    bar.show()
+    qapp.processEvents()
+    bar._shortcuts["tts"].activated.emit()
+    assert bar.is_tts_enabled is (not initial_tts)
+
+    # Text command history recall with Up/Down arrows
+    submitted: list[str] = []
+    bar.text_intent_submitted.connect(lambda txt, _hwnd: submitted.append(txt))
+    bar.enter_text_mode()
+    bar.text_input.setText("打开记事本")
+    bar._on_text_return_pressed()
+    bar.enter_text_mode()
+    bar.text_input.setText("点击保存")
+    bar._on_text_return_pressed()
+    assert submitted == ["打开记事本", "点击保存"]
+
+    bar.enter_text_mode()
+    up_ev = QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Up, Qt.KeyboardModifier.NoModifier)
+    bar.eventFilter(bar.text_input, up_ev)
+    assert bar.text_input.text() == "点击保存"
+    bar.eventFilter(bar.text_input, up_ev)
+    assert bar.text_input.text() == "打开记事本"
+    dn_ev = QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier)
+    bar.eventFilter(bar.text_input, dn_ev)
+    assert bar.text_input.text() == "点击保存"
+    bar.eventFilter(bar.text_input, dn_ev)
+    assert bar.text_input.text() == ""
+    bar.close()
+
+    # 4) MainWindow: risky hint syncs on config load & category/tab shortcuts work
+    cfg = AppConfig(data_dir=str(tmp_path / "data"))
+    cfg.safety.allow_all_risky_actions = True
+    win = MainWindow(
+        config=cfg,
+        event_bus=EventBus(),
+        env_path=tmp_path / ".env",
+        config_path=tmp_path / "data" / "config.json",
+        sessions_dir=tmp_path / "data" / "sessions",
+    )
+    try:
+        assert win.allow_all_risky_cb.isChecked() is True
+        assert win.allow_all_risky_hint_lbl.isHidden() is False
+        win._shortcut_select_category(2)
+        assert win.page_stack.currentIndex() == TAB_SETTINGS
+        assert win.settings_category_stack.currentIndex() == 2
+        # Progressive disclosure sections exist and default collapsed
+        assert win.engine_advanced.is_expanded() is False
+        assert win.privacy_section.is_expanded() is False
+        # TraceInspector ZoomableImageView re-tints without error across themes
+        win.select_theme(ThemeId.IOS_DARK_GLASS)
+        assert not win.trace_inspector.sent_image_view.zoom_in_btn.icon().isNull()
+    finally:
+        win.shutdown()
+
+    # 5) _safe_stdout_write never crashes with UnicodeEncodeError on cp1252 consoles (CI fix)
+    raw_buf = io.BytesIO()
+    cp1252_stream = io.TextIOWrapper(raw_buf, encoding="cp1252", errors="strict")
+    monkeypatch.setattr("sys.stdout", cp1252_stream)
+    _safe_stdout_write('{"display": "2560×1600 主屏 · 缩放 150%"}')
+    decoded = raw_buf.getvalue().decode("utf-8")
+    assert "2560×1600" in decoded and "主屏" in decoded

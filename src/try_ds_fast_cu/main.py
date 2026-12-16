@@ -61,15 +61,26 @@ logger = logging.getLogger(__name__)
 
 
 def _safe_stdout_write(text: str) -> None:
-    """Write text to stdout only when a stdout stream is attached (`--windowed` safe)."""
+    """Write text to stdout only when a stdout stream is attached (`--windowed` & `cp1252` safe)."""
     stream = sys.stdout
     if stream is None:
         return
+    out = text if text.endswith("\n") else text + "\n"
     try:
-        stream.write(text)
-        if not text.endswith("\n"):
-            stream.write("\n")
+        stream.write(out)
         stream.flush()
+    except UnicodeEncodeError:
+        try:
+            buf = getattr(stream, "buffer", None)
+            if buf is not None:
+                buf.write(out.encode("utf-8", errors="replace"))
+                buf.flush()
+            else:
+                enc = getattr(stream, "encoding", None) or "ascii"
+                stream.write(out.encode(enc, errors="replace").decode(enc, errors="replace"))
+                stream.flush()
+        except OSError:
+            pass
     except OSError:
         pass
 
@@ -469,6 +480,9 @@ def _run_smoke_offscreen(
         logger.info("Offscreen smoke check initialized successfully (portable=%s)", is_portable)
         _flush_root_logging()
 
+        from .ui.icons import ICON_NAMES, icon_pixmap
+
+        svg_icon_ok = not icon_pixmap("sparkles", "#007AFF", 18).isNull()
         summary: dict[str, Any] = {
             "ok": True,
             "frozen": is_frozen(),
@@ -478,6 +492,8 @@ def _run_smoke_offscreen(
             "default_theme_id": theme_manager.current_theme_id.value,
             "themes_verified": verified_themes,
             "thinking_hud_rendered": not hud_img.isNull(),
+            "svg_icons_ok": svg_icon_ok,
+            "svg_icons_count": len(ICON_NAMES),
             "tts_wired": runtime.tts is not None,
             "dedicated_audio_pool": getattr(runtime.llm, "audio_http_client", None) is not None,
             "onboarding_banner_present": hasattr(window, "onboarding_banner"),

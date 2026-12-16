@@ -21,7 +21,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPixmap, QResizeEvent, QShowEvent, QWheelEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -50,6 +50,7 @@ from ..core.models import SessionKPIs, ThemeId, TokenUsage, TraceEvent, Verifier
 from .bridge import default_set_exclude_from_capture, is_offscreen_platform
 from .dwm_glass import apply_dwm_glass, hex_to_rgb
 from .icon import create_app_icon
+from .icons import svg_icon
 from .theme import (
     ThemeTokens,
     apply_theme,
@@ -87,14 +88,18 @@ class ZoomableImageView(QWidget):
         zoom_icon_style = "padding: 0px; font-weight: 700; font-size: 14px; border-radius: 8px;"
         zoom_text_style = "padding: 2px 10px; font-size: 12px; border-radius: 8px;"
 
-        self.zoom_out_btn = QPushButton("−", self)
+        self.zoom_out_btn = QPushButton("", self)
+        self.zoom_out_btn.setIcon(svg_icon("minus", "#64748B", 14, 2.4))
+        self.zoom_out_btn.setIconSize(QSize(14, 14))
         self.zoom_out_btn.setFixedSize(30, 26)
         self.zoom_out_btn.setStyleSheet(zoom_icon_style)
         self.zoom_out_btn.setToolTip("缩小图像")
         self.zoom_out_btn.clicked.connect(lambda: self.zoom_by(0.8))
         toolbar.addWidget(self.zoom_out_btn)
 
-        self.zoom_in_btn = QPushButton("+", self)
+        self.zoom_in_btn = QPushButton("", self)
+        self.zoom_in_btn.setIcon(svg_icon("plus", "#64748B", 14, 2.4))
+        self.zoom_in_btn.setIconSize(QSize(14, 14))
         self.zoom_in_btn.setFixedSize(30, 26)
         self.zoom_in_btn.setStyleSheet(zoom_icon_style)
         self.zoom_in_btn.setToolTip("放大图像")
@@ -133,6 +138,8 @@ class ZoomableImageView(QWidget):
             f"background-color: {tokens.bg_input}; "
             f"border: 1px solid {tokens.border_subtle}; border-radius: 10px;"
         )
+        self.zoom_out_btn.setIcon(svg_icon("minus", tokens.text_secondary, 14, 2.4))
+        self.zoom_in_btn.setIcon(svg_icon("plus", tokens.text_secondary, 14, 2.4))
 
     @property
     def has_image(self) -> bool:
@@ -594,7 +601,7 @@ class TraceInspectorWindow(QMainWindow):
         verifier_lay.setSpacing(6)
 
         ver_top = QHBoxLayout()
-        self.verifier_status_badge = QLabel("● Verifier", verifier_tab)
+        self.verifier_status_badge = QLabel("Verifier", verifier_tab)
         self.verifier_status_badge.setProperty("badge", "idle")
         ver_top.addWidget(self.verifier_status_badge)
         self.verifier_meta_lbl = QLabel("等待后台 Verifier 裁决...", verifier_tab)
@@ -689,7 +696,7 @@ class TraceInspectorWindow(QMainWindow):
         if event.usage is not None and (event.usage.prompt_cache_hit_tokens + event.usage.prompt_cache_miss_tokens) > 0:
             extras.append(f"KV {event.usage.cache_hit_ratio * 100:.0f}%")
         if event.image_path or event.burst_collage_path:
-            extras.append("🖼")
+            extras.append("IMG")
         suffix = f"  [{' · '.join(extras)}]" if extras else ""
 
         line1 = f"E{event.epoch_id}·S{event.step_id}  [{tag}]  {t_str}{suffix}"

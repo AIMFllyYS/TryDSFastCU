@@ -37,6 +37,7 @@ from .bridge import (
     default_set_exclude_from_capture,
     is_offscreen_platform,
 )
+from .icons import paint_icon
 from .theme import (
     FONT_UI_FAMILY,
     ThemeTokens,
@@ -49,24 +50,24 @@ def _phase_badge_info(snapshot: ThinkingSnapshot, tokens: ThemeTokens) -> tuple[
     """Return `(badge_text, accent_hex)` for a `ThinkingSnapshot`."""
     status = (snapshot.status or "").strip().lower()
     if status == "approve":
-        return ("已核实 ✓", tokens.accent_emerald_dot)
+        return ("已核实", tokens.accent_emerald_dot)
     if status == "guide":
-        return ("策略引导 ⚡", tokens.accent_primary)
+        return ("策略引导", tokens.accent_primary)
     if status == "correct":
-        return ("正在纠偏 ⚡", tokens.accent_amber_dot)
+        return ("正在纠偏", tokens.accent_amber_dot)
     if status == "abort":
-        return ("已中止 ⛔", tokens.accent_rose_dot)
+        return ("已中止", tokens.accent_rose_dot)
     if status == "need_confirm":
-        return ("等待确认 🛡", tokens.accent_amber_dot)
+        return ("等待确认", tokens.accent_amber_dot)
 
     phase_map: dict[str, tuple[str, str]] = {
         "listening": ("聆听指令", tokens.accent_emerald_dot),
         "planning": ("极速规划中...", tokens.accent_primary),
         "acting": ("快轨执行", tokens.accent_primary),
         "verifying": ("深度核实中...", tokens.accent_violet_dot),
-        "correcting": ("正在纠偏 ⚡", tokens.accent_amber_dot),
-        "confirming": ("安全确认 🛡", tokens.accent_amber_dot),
-        "done": ("任务完成 ✓", tokens.accent_emerald_dot),
+        "correcting": ("正在纠偏", tokens.accent_amber_dot),
+        "confirming": ("安全确认", tokens.accent_amber_dot),
+        "done": ("任务完成", tokens.accent_emerald_dot),
         "paused": ("已暂停接管", tokens.accent_rose_dot),
     }
     if snapshot.phase in phase_map:
@@ -74,6 +75,23 @@ def _phase_badge_info(snapshot: ThinkingSnapshot, tokens: ThemeTokens) -> tuple[
     if snapshot.track == "verifier":
         return ("后台核验", tokens.accent_violet_dot)
     return ("AI 思路", tokens.accent_primary)
+
+
+def _phase_badge_icon(snapshot: ThinkingSnapshot) -> str:
+    """SVG icon name (see `ui/icons.py`) shown inside the phase badge; `""` = none."""
+    status = (snapshot.status or "").strip().lower()
+    by_status = {
+        "approve": "check",
+        "guide": "zap",
+        "correct": "zap",
+        "abort": "x",
+        "need_confirm": "shield",
+    }
+    if status in by_status:
+        return by_status[status]
+    return {"correcting": "zap", "confirming": "shield", "done": "check", "paused": "pause"}.get(
+        snapshot.phase or "", ""
+    )
 
 
 class ThinkingGlassHud(QWidget):
@@ -441,13 +459,21 @@ class ThinkingGlassHud(QWidget):
         badge_font = QFont(FONT_UI_FAMILY, 9, QFont.Weight.Bold)
         p.setFont(badge_font)
         bfm = QFontMetricsF(badge_font)
-        bw = bfm.horizontalAdvance(badge_text) + 16.0
+        badge_icon = _phase_badge_icon(snap) if snap is not None else ""
+        icon_w = 14.0 if badge_icon else 0.0
+        bw = bfm.horizontalAdvance(badge_text) + 16.0 + icon_w
         badge_rect = QRectF(x_cur, header_y, bw, 20.0)
         p.setBrush(color_with_alpha(accent_hex, 34 if not t.is_dark else 48))
         p.setPen(QPen(color_with_alpha(accent_hex, 110), 1.0))
         p.drawRoundedRect(badge_rect, 10.0, 10.0)
-        p.setPen(QColor(accent_hex if t.is_dark else t.text_primary))
-        p.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter, badge_text)
+        text_rect = badge_rect.adjusted(icon_w, 0.0, 0.0, 0.0)
+        label_col = accent_hex if t.is_dark else t.text_primary
+        if badge_icon:
+            paint_icon(
+                p, badge_icon, QRectF(badge_rect.left() + 7.0, header_y + 4.5, 11.0, 11.0), accent_hex, stroke=2.4
+            )
+        p.setPen(QColor(label_col))
+        p.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, badge_text)
         x_cur += bw + 8.0
 
         if snap is not None and (snap.epoch_id > 0 or snap.step_id > 0):
@@ -467,7 +493,8 @@ class ThinkingGlassHud(QWidget):
             p.drawRoundedRect(tts_pill, 10.0, 10.0)
             p.setFont(QFont(FONT_UI_FAMILY, 8, QFont.Weight.Bold))
             p.setPen(QColor(t.accent_emerald))
-            p.drawText(tts_pill, Qt.AlignmentFlag.AlignCenter, "🔊 播报中")
+            paint_icon(p, "volume", QRectF(tts_pill.left() + 9.0, header_y + 4.5, 11.0, 11.0), t.accent_emerald, stroke=2.2)
+            p.drawText(tts_pill.adjusted(12.0, 0.0, 0.0, 0.0), Qt.AlignmentFlag.AlignCenter, "播报中")
 
         # 5) Distilled Headline (bold 13px)
         y_cur = header_y + 26.0
@@ -497,10 +524,14 @@ class ThinkingGlassHud(QWidget):
                 cleaned = raw_bullet.strip()
                 if not cleaned:
                     continue
-                line = cleaned if cleaned.startswith("•") else f"• {cleaned}"
-                elided = b_fm.elidedText(line, Qt.TextElideMode.ElideRight, inner_w)
+                line = cleaned.lstrip("•").strip()
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(color_with_alpha(accent_hex, 190))
+                p.drawEllipse(QPointF(card.left() + 18.0, y_cur + 9.5), 2.2, 2.2)
+                p.setPen(QColor(t.text_secondary))
+                elided = b_fm.elidedText(line, Qt.TextElideMode.ElideRight, inner_w - 14.0)
                 p.drawText(
-                    QRectF(card.left() + 14.0, y_cur, inner_w, 19.0),
+                    QRectF(card.left() + 28.0, y_cur, inner_w - 14.0, 19.0),
                     Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
                     elided,
                 )
@@ -512,10 +543,11 @@ class ThinkingGlassHud(QWidget):
             tts_font = QFont(FONT_UI_FAMILY, 9, QFont.Weight.DemiBold)
             p.setFont(tts_font)
             t_fm = QFontMetricsF(tts_font)
-            spoken = t_fm.elidedText(f"🔊 「{self._tts_text}」", Qt.TextElideMode.ElideRight, inner_w)
+            spoken = t_fm.elidedText(f"「{self._tts_text}」", Qt.TextElideMode.ElideRight, inner_w - 20.0)
             p.setPen(QColor(t.accent_emerald))
+            paint_icon(p, "volume", QRectF(card.left() + 14.0, y_cur + 4.0, 12.0, 12.0), t.accent_emerald, stroke=2.2)
             p.drawText(
-                QRectF(card.left() + 14.0, y_cur, inner_w, 20.0),
+                QRectF(card.left() + 32.0, y_cur, inner_w - 18.0, 20.0),
                 Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
                 spoken,
             )

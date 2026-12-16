@@ -53,6 +53,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.models import ThemeId
+from .icons import icon_pixmap, paint_icon, set_button_icon, svg_icon
 from .theme import FONT_UI_FAMILY, ThemeTokens, color_with_alpha, get_theme_tokens, rgba_str
 
 
@@ -173,14 +174,28 @@ class GlassCard(QFrame):
         title: str = "",
         subtitle: str = "",
         parent: QWidget | None = None,
+        *,
+        icon: str = "",
+        tokens: ThemeTokens | None = None,
     ) -> None:
         super().__init__(parent)
         self.setProperty("card", True)
+        self._icon_name = icon
+        self._tokens = tokens or get_theme_tokens(ThemeId.IOS_LIGHT_GLASS)
+        self.icon_lbl: QLabel | None = None
         self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(18, 15, 18, 15)
-        self._layout.setSpacing(10)
+        self._layout.setContentsMargins(18, 14, 18, 16)
+        self._layout.setSpacing(12)
 
         if title:
+            hdr_row = QHBoxLayout()
+            hdr_row.setSpacing(9)
+            hdr_row.setContentsMargins(0, 0, 0, 0)
+            if icon:
+                self.icon_lbl = QLabel(self)
+                self.icon_lbl.setFixedSize(18, 18)
+                self.icon_lbl.setPixmap(icon_pixmap(icon, self._tokens.accent_primary, 18))
+                hdr_row.addWidget(self.icon_lbl, 0, Qt.AlignmentFlag.AlignTop)
             hdr_col = QVBoxLayout()
             hdr_col.setSpacing(2)
             self.title_lbl = QLabel(title, self)
@@ -191,7 +206,13 @@ class GlassCard(QFrame):
                 self.subtitle_lbl.setProperty("role", "muted")
                 self.subtitle_lbl.setWordWrap(True)
                 hdr_col.addWidget(self.subtitle_lbl)
-            self._layout.addLayout(hdr_col)
+            hdr_row.addLayout(hdr_col, 1)
+            self._layout.addLayout(hdr_row)
+
+    def apply_theme_tokens(self, tokens: ThemeTokens) -> None:
+        self._tokens = tokens
+        if self.icon_lbl is not None and self._icon_name:
+            self.icon_lbl.setPixmap(icon_pixmap(self._icon_name, tokens.accent_primary, 18))
 
     @property
     def body_layout(self) -> QVBoxLayout:
@@ -268,9 +289,7 @@ class ThemeSwatchCard(QPushButton):
             p.setBrush(QColor(ht.accent_primary))
             p.setPen(Qt.PenStyle.NoPen)
             p.drawEllipse(chk_rect)
-            p.setPen(QColor("#FFFFFF"))
-            p.setFont(QFont(FONT_UI_FAMILY, 8, QFont.Weight.Bold))
-            p.drawText(chk_rect, Qt.AlignmentFlag.AlignCenter, "✓")
+            paint_icon(p, "check", chk_rect.adjusted(3.0, 3.0, -3.0, -3.0), "#FFFFFF", stroke=3.0)
 
         # Theme title & subtitle in lower half
         p.setPen(QColor(pt.text_primary))
@@ -364,6 +383,7 @@ class StatusPillChip(QFrame):
         parent: QWidget | None = None,
         *,
         tokens: ThemeTokens | None = None,
+        icon: str | None = None,
     ) -> None:
         super().__init__(parent)
         self._tokens = tokens or get_theme_tokens(ThemeId.IOS_LIGHT_GLASS)
@@ -373,8 +393,10 @@ class StatusPillChip(QFrame):
         lay.setContentsMargins(8, 2, 9, 2)
         lay.setSpacing(5)
 
-        self._dot = QLabel("●", self)
-        self._dot.setStyleSheet("font-size: 9px; background: transparent;")
+        self._icon_name = icon or "dot"
+        self._dot = QLabel(self)
+        self._dot.setFixedSize(12, 12)
+        self._dot.setStyleSheet("background: transparent; border: none;")
         self._label = QLabel(text, self)
         self._label.setStyleSheet("font-size: 11px; font-weight: 600; background: transparent;")
         lay.addWidget(self._dot)
@@ -387,9 +409,23 @@ class StatusPillChip(QFrame):
     def setText(self, text: str) -> None:
         self._label.setText(text)
 
-    def set_status(self, text: str, badge_key: str) -> None:
+    @property
+    def badge_key(self) -> str:
+        return self._badge_key
+
+    @property
+    def icon_name(self) -> str:
+        return self._icon_name
+
+    def set_status(self, text: str, badge_key: str, icon: str | None = None) -> None:
         self._badge_key = badge_key
+        if icon is not None:
+            self._icon_name = icon or "dot"
         self._label.setText(text)
+        self._restyle()
+
+    def set_icon(self, icon: str) -> None:
+        self._icon_name = icon or "dot"
         self._restyle()
 
     def apply_theme_tokens(self, tokens: ThemeTokens) -> None:
@@ -417,7 +453,7 @@ class StatusPillChip(QFrame):
             f" border: 1px solid rgba({bd_c.red()},{bd_c.green()},{bd_c.blue()},{bd_c.alpha()});"
             f" border-radius: 10px; }}"
         )
-        self._dot.setStyleSheet(f"color: {dot}; font-size: 9px; background: transparent;")
+        self._dot.setPixmap(icon_pixmap(self._icon_name, dot, 12, 2.4 if self._icon_name != "dot" else 1.9))
         self._label.setStyleSheet(f"color: {fg}; font-size: 11px; font-weight: 700; background: transparent;")
 
 
@@ -568,8 +604,8 @@ class IosGlassSelect(QPushButton):
         menu.setMinimumWidth(max(220, self.width()))
         for idx, item in enumerate(self._items):
             is_cur = idx == self._current_index
-            prefix = "✓  " if is_cur else "     "
-            act = QAction(f"{prefix}{item.text}", menu)
+            act = QAction(item.text, menu)
+            act.setIcon(svg_icon("check" if is_cur else "blank", self._tokens.accent_primary, 14, 2.4))
             act.setCheckable(True)
             act.setChecked(is_cur)
             act.setData(idx)
@@ -702,10 +738,12 @@ class IosSegmentedMenu(QFrame):
         # Click-only native menu bar: scrolling NEVER switches categories!
         event.ignore()
 
-    def add_item(self, label: str, *, tooltip: str = "") -> QPushButton:
+    def add_item(self, label: str, *, tooltip: str = "", icon: str = "") -> QPushButton:
         idx = len(self._buttons)
         btn = QPushButton(label, self)
         btn.setProperty("segment", True)
+        btn.setProperty("icon_name", icon)
+        btn.setIconSize(QSize(15, 15))
         btn.setCheckable(True)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         if tooltip:
@@ -713,6 +751,7 @@ class IosSegmentedMenu(QFrame):
         btn.clicked.connect(lambda _checked=False, i=idx: self.set_current_index(i))
         self._buttons.append(btn)
         self._lay.addWidget(btn, 1)
+        self._restyle()
         if self._current_index < 0:
             self.set_current_index(0)
         return btn
@@ -744,6 +783,10 @@ class IosSegmentedMenu(QFrame):
 
     def _restyle(self) -> None:
         t = self._tokens
+        for btn in self._buttons:
+            name = str(btn.property("icon_name") or "")
+            if name:
+                set_button_icon(btn, name, t.text_secondary, 15, on_color=t.accent_primary)
         track_bg = "rgba(15, 23, 42, 0.34)" if t.is_dark else "rgba(15, 23, 42, 0.055)"
         active_bg = "rgba(38, 48, 66, 0.96)" if t.is_dark else "rgba(255, 255, 255, 0.96)"
         hover_bg = "rgba(255, 255, 255, 0.08)" if t.is_dark else "rgba(255, 255, 255, 0.60)"
@@ -903,3 +946,124 @@ class GlassSpinBox(QSpinBox):
         p.drawPath(up_path)
         p.drawPath(dn_path)
         p.end()
+
+
+class KeyCombo(QWidget):
+    """Row of keycap chips for a shortcut string, e.g. `KeyCombo("Ctrl+Shift+F12")`."""
+
+    def __init__(
+        self,
+        combo: str,
+        parent: QWidget | None = None,
+        *,
+        tokens: ThemeTokens | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._tokens = tokens or get_theme_tokens(ThemeId.IOS_LIGHT_GLASS)
+        self._combo = combo
+        self._lay = QHBoxLayout(self)
+        self._lay.setContentsMargins(0, 0, 0, 0)
+        self._lay.setSpacing(3)
+        self._caps: list[QLabel] = []
+        for part in [s.strip() for s in combo.split("+") if s.strip()]:
+            cap = QLabel(part, self)
+            cap.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self._caps.append(cap)
+            self._lay.addWidget(cap)
+        self._lay.addStretch(1)
+        self._restyle()
+
+    @property
+    def combo(self) -> str:
+        return self._combo
+
+    def apply_theme_tokens(self, tokens: ThemeTokens) -> None:
+        self._tokens = tokens
+        self._restyle()
+
+    def _restyle(self) -> None:
+        t = self._tokens
+        bg = "rgba(148, 163, 184, 0.16)" if t.is_dark else "rgba(15, 23, 42, 0.05)"
+        bd = "rgba(148, 163, 184, 0.34)" if t.is_dark else "rgba(15, 23, 42, 0.14)"
+        for cap in self._caps:
+            cap.setStyleSheet(
+                f"background-color: {bg}; border: 1px solid {bd}; border-bottom-width: 2px;"
+                f" border-radius: 5px; padding: 0px 5px; min-height: 16px;"
+                f" color: {t.text_secondary}; font-size: 10px; font-weight: 700;"
+                ' font-family: "Cascadia Code", "Consolas", "Segoe UI", monospace;'
+            )
+
+
+class CollapsibleSection(QFrame):
+    """Quiet disclosure row (chevron + title + optional summary) hiding advanced controls.
+
+    Used to progressively disclose rarely-touched options and cut visual density.
+    """
+
+    toggled = Signal(bool)
+
+    def __init__(
+        self,
+        title: str,
+        summary: str = "",
+        parent: QWidget | None = None,
+        *,
+        expanded: bool = False,
+        tokens: ThemeTokens | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._tokens = tokens or get_theme_tokens(ThemeId.IOS_LIGHT_GLASS)
+        self.setObjectName("collapsibleSection")
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(6)
+
+        self.header_btn = QPushButton(title, self)
+        self.header_btn.setObjectName("collapsibleHeader")
+        self.header_btn.setCheckable(True)
+        self.header_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.header_btn.setIconSize(QSize(14, 14))
+        self.header_btn.setToolTip(summary)
+        self.header_btn.toggled.connect(self._on_toggled)
+        root.addWidget(self.header_btn)
+
+        self.body = QWidget(self)
+        self.body_layout = QVBoxLayout(self.body)
+        self.body_layout.setContentsMargins(2, 2, 2, 2)
+        self.body_layout.setSpacing(10)
+        root.addWidget(self.body)
+
+        self.body.setVisible(False)
+        self.set_expanded(expanded)
+        self._restyle()
+
+    def is_expanded(self) -> bool:
+        return self.header_btn.isChecked()
+
+    def set_expanded(self, expanded: bool) -> None:
+        self.header_btn.setChecked(bool(expanded))
+        self.body.setVisible(bool(expanded))
+        self._sync_icon()
+
+    def apply_theme_tokens(self, tokens: ThemeTokens) -> None:
+        self._tokens = tokens
+        self._restyle()
+
+    def _on_toggled(self, checked: bool) -> None:
+        self.body.setVisible(bool(checked))
+        self._sync_icon()
+        self.toggled.emit(bool(checked))
+
+    def _sync_icon(self) -> None:
+        name = "chevron-down" if self.header_btn.isChecked() else "chevron-right"
+        self.header_btn.setIcon(svg_icon(name, self._tokens.text_secondary, 14, 2.2))
+
+    def _restyle(self) -> None:
+        t = self._tokens
+        self.setStyleSheet(
+            "QPushButton#collapsibleHeader {"
+            " background: transparent; border: none; text-align: left;"
+            f" padding: 4px 2px; color: {t.text_secondary}; font-weight: 700; font-size: 12px; }}"
+            f"QPushButton#collapsibleHeader:hover {{ color: {t.text_primary}; }}"
+        )
+        self._sync_icon()
