@@ -9,6 +9,8 @@ from typing import Any
 from ..core.models import (
     ALL_ACTION_OPS,
     ActionSpec,
+    PrecisionJudgeStatus,
+    PrecisionJudgeVerdict,
     RiskLevel,
     TokenUsage,
     VerdictStatus,
@@ -80,7 +82,38 @@ FAST_ACTION_JSON_SCHEMA: dict[str, Any] = {
 _VALID_VERDICT_STATUSES: frozenset[str] = frozenset(
     {"approve", "guide", "correct", "abort", "need_confirm"}
 )
+_VALID_JUDGE_STATUSES: frozenset[str] = frozenset(
+    {"on_track", "missed_click", "wrong_target", "goal_done", "need_user"}
+)
 _VALID_RISK_LEVELS: frozenset[str] = frozenset({"safe", "caution", "destructive"})
+
+PRECISION_JUDGE_JSON_SCHEMA: dict[str, Any] = {
+    "name": "precision_grounding_verdict",
+    "strict": True,
+    "schema": {
+        "type": "object",
+        "properties": {
+            "verdict": {
+                "type": "string",
+                "enum": ["on_track", "missed_click", "wrong_target", "goal_done", "need_user"],
+            },
+            "prune_failed_turns": {"type": "boolean"},
+            "calibrated_x": {"type": "integer"},
+            "calibrated_y": {"type": "integer"},
+            "target_desc": {"type": "string"},
+            "reason": {"type": "string"},
+        },
+        "required": [
+            "verdict",
+            "prune_failed_turns",
+            "calibrated_x",
+            "calibrated_y",
+            "target_desc",
+            "reason",
+        ],
+        "additionalProperties": False,
+    },
+}
 _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
 
 
@@ -221,11 +254,67 @@ def parse_verifier_verdict_json(
     )
 
 
+def parse_precision_judge_json(
+    raw_text: str,
+    *,
+    epoch_id: int,
+    step_id: int,
+    total_ms: float = 0.0,
+    usage: TokenUsage | None = None,
+) -> PrecisionJudgeVerdict:
+    """Resiliently parse Fast Precision Judge JSON into `PrecisionJudgeVerdict`."""
+    obj = extract_json_object(raw_text)
+    usage_obj = usage if usage is not None else TokenUsage()
+    if obj is None:
+        return PrecisionJudgeVerdict(
+            epoch_id=epoch_id,
+            step_id=step_id,
+            verdict="on_track",
+            total_ms=total_ms,
+            usage=usage_obj,
+            raw_text=raw_text,
+        )
+    raw_v = str(obj.get("verdict") or "on_track").strip().lower()
+    verdict: PrecisionJudgeStatus = (
+        raw_v if raw_v in _VALID_JUDGE_STATUSES else "on_track"  # type: ignore[assignment]
+    )
+    prune = bool(obj.get("prune_failed_turns", False))
+
+    def _parse_coord(val: Any) -> int | None:
+        if val is None or isinstance(val, bool):
+            return None
+        try:
+            iv = int(round(float(val)))
+        except (TypeError, ValueError):
+            return None
+        return iv if 0 <= iv <= 1000 else None
+
+    cx = _parse_coord(obj.get("calibrated_x"))
+    cy = _parse_coord(obj.get("calibrated_y"))
+    if cx is None or cy is None:
+        cx, cy = None, None
+    return PrecisionJudgeVerdict(
+        epoch_id=epoch_id,
+        step_id=step_id,
+        verdict=verdict,
+        prune_failed_turns=prune,
+        calibrated_x=cx,
+        calibrated_y=cy,
+        target_desc=str(obj.get("target_desc") or "").strip(),
+        reason=str(obj.get("reason") or "").strip(),
+        total_ms=total_ms,
+        usage=usage_obj,
+        raw_text=raw_text,
+    )
+
+
 __all__ = [
     "ALL_ACTION_OPS",
     "FAST_ACTION_JSON_SCHEMA",
+    "PRECISION_JUDGE_JSON_SCHEMA",
     "extract_json_object",
     "parse_fast_track_payload",
+    "parse_precision_judge_json",
     "parse_verifier_verdict_json",
     "strip_markdown_fences",
 ]

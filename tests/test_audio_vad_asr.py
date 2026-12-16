@@ -1648,3 +1648,47 @@ async def test_v020_tts_latest_wins_drops_stale_queued_backlog() -> None:
     finally:
         await svc.aclose()
 
+
+def test_v050_tts_spoken_history_and_vad_barge_in_passthrough() -> None:
+    # 1. TtsService retains active + recent spoken text cleanly for self-echo filtering
+    svc = TtsService(AppConfig(tts=TtsConfig(provider="windows_local", volume=0.0)))
+    svc._notify_speaking(True, text="正在打开刚生成的 HTML 动画")
+    assert svc.current_spoken_text == "正在打开刚生成的 HTML 动画"
+    assert "正在打开刚生成的 HTML 动画" in svc.get_recent_spoken_texts(5.0)
+    svc._notify_speaking(False)
+    assert svc.current_spoken_text == ""
+    assert "正在打开刚生成的 HTML 动画" in svc.get_recent_spoken_texts(5.0)
+
+    # 2. VadSegmenter barge-in passthrough allows user voice DURING TTS playback + fires fast 600ms probe
+    now = [10.0]
+    interims: list[tuple[bytes, float]] = []
+    starts: list[int] = []
+    cfg = AppConfig(
+        audio=AudioConfig(
+            pre_roll_ms=100,
+            soft_pause_ms=300,
+            hard_pause_ms=400,
+            min_speech_ms=200,
+            enable_interim_asr=False,
+            enable_voice_barge_in=True,
+        ),
+        tts=TtsConfig(gate_vad_while_speaking=True, echo_tail_guard_ms=150),
+    )
+    seg = VadSegmenter(
+        cfg,
+        on_speech_start=lambda: starts.append(1),
+        on_interim_audio=lambda pcm, dur: interims.append((pcm, dur)),
+        clock=lambda: now[0],
+    )
+    seg.set_barge_in_passthrough(True)
+    seg.set_agent_busy(True)
+    seg.set_tts_speaking(True)
+
+    speech_frames = _split_frames(_make_speech_pcm(1.0, 16000), 320)
+    for f in speech_frames[:38]:  # ~760ms continuous user speech while TTS is playing + Agent busy!
+        now[0] += 0.02
+        seg.process_frame(f)
+    assert len(starts) == 1
+    assert len(interims) == 1  # Fast barge-in probe fired at ~600ms without waiting for sentence end!
+
+

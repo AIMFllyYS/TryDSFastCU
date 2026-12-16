@@ -25,6 +25,7 @@ from ..core.events import (
     AppEvent,
     AudioLevelEvent,
     ConfirmRequestEvent,
+    DebugToolEvent,
     EventBus,
     OverlayCommandEvent,
     StateChangedEvent,
@@ -177,6 +178,7 @@ class QtEventBridge(QObject):
     toggle_streaming_requested = Signal(object)
     thinking_updated = Signal(object)
     tts_state_changed = Signal(object)
+    debug_tool_received = Signal(object)
     any_event = Signal(object)
 
     def __init__(self, event_bus: EventBus, parent: QObject | None = None) -> None:
@@ -237,6 +239,8 @@ class QtEventBridge(QObject):
                 self.thinking_updated.emit(event)
             elif isinstance(event, TtsStateEvent):
                 self.tts_state_changed.emit(event)
+            elif isinstance(event, DebugToolEvent):
+                self.debug_tool_received.emit(event)
         except RuntimeError:
             # Qt C++ wrapper was already destroyed during app teardown.
             self.disconnect_bus()

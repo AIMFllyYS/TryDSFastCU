@@ -34,6 +34,12 @@
 - **腾讯会议式顶栏悬浮条 + 全链路 Trace & 截图上下文透视器**：
   - 悬浮条、批注层、思考浮窗与 Trace Inspector 全部支持 **`WDA_EXCLUDEFROMCAPTURE (0x11)`**，对 AI 截屏完全隐身；悬浮条内置 SVG 图标化语音播报静音、思考浮窗、暂停与 Trace 切换开关，支持平滑淡入、双击回中、文本指令 `↑ / ↓` 历史翻阅与全套应用内快捷键（`Alt+M/T/H/P/I`、`Ctrl+Enter` / `Esc`）。
   - Trace Inspector 实时展示每次调用耗时、TTFT、首个动作耗时、实时 **KV Cache 命中率 %**、思考提炼与 TTS 事件、后台 Verifier 思考链、原始 JSON，以及自适应缩放的**实际发送给 AI 的截图/拼图**与本地实时合成的 **1~9 宫格时间轴拼图**。
+- **模块化上下文裁剪 + 并发精准裁判 + 实时光标标尺校准（v0.5.0 新增）**：
+  - **原生真实光标遥测 + `[0..1000]` 边缘标尺 + 按需高清校准放大图**：每帧直接采集 Win32 真实鼠标坐标与形态（`GetCursorPos` + `GetCursorInfo`，`ARROW/HAND/IBEAM/WAIT`），去除旧版易被误认为聊天未读红点的实心红圆 `①`，改用空心青色 `CUR(x,y)` + 空心洋红菱形 `CLK(x,y)` + 四周 `[0..1000]` 精准标尺；当点击后画面未变化或连点失败时，按需生成围绕真实光标的 `768×480` 带坐标网格局部高清放大校准图。
+  - **模块化上下文工程（保缓存与精准裁剪动态平衡）**：正常路径保持 Append-Only 多模态 KV Cache 高命中；一旦检测到点击脱靶/原地连点，主动打破缓存并外科手术式裁剪中毒失败轮次（`prune_failed_turns`），向模型注入 `[REAL_CURSOR]`、`[AVOID_FAILED_COORDS]` 与 `[JUDGE_CALIBRATED_TARGET]`，根治无思考模型自我锚定。
+  - **并发无思考精准裁判子智能体（`PrecisionJudge`）**：在检测到点击偏差时并发启动无状态 `thinking=disabled` + 严格 JSON Schema 极速裁判，基于全屏标尺与局部放大校准图快速输出校准坐标 `(calibrated_x, calibrated_y)` 与裁剪建议；同步修复后台迟到 Verifier `correct` 覆写 `ask_user` 提问状态的问题。
+  - **实时悬浮调试模式小面板（`DebugMiniPanel`，`Alt+B` 开关）**：独立可拖拽毛玻璃浮窗（`WS_EX_NOACTIVATE` 不抢焦点 + `WDA_EXCLUDEFROMCAPTURE` 对截屏隐身），实时展示每次工具调用、归一化与物理像素落点、真实光标形态、触发机制、上下文状态（`KV保缓存` / `已裁剪`）、精准裁判裁决、语音打断事件与实时落点/标尺缩略图。
+  - **时刻在线语音打断（Full-Duplex Barge-In）与停顿续说合并**：TTS 播报与 Agent 执行期间不再哑音，通过 `1.25×` RMS 打断阈值 + TTS 自声回声文本过滤 + 执行中 `600 ms` 实时打断探针（口令「停/别点了/暂停」直停）实现随时开口打断，并支持短窗续说自动合并避免半句切分。
 - **多层即时人类接管、可控风险策略与安全刹车**：
   - **显式「允许全部风险操作」开关（`allow_all_risky_actions`）**：可在「安全与权限」页显式开启，跳过所有高危确认抽屉与 Verifier `need_confirm` 弹窗直达执行（顶栏同步亮起「全权限放行」琥珀标识）；关闭时默认在高危操作前弹出内联确认抽屉，支持点击或自然口语（如「确认执行」「取消吧」）确认。
   - **目标账本与防跑偏护栏（v0.4.0 新增）**：每轮自动注入 `[GOAL_CHECK]` / `[PREV_GOAL]` 明确核对当前目标与已完成旧目标（滚动上下文压缩时不丢失），区分纯问候/确认与真实桌面操作；正式接通 `verifier_every_k_steps` 周期巡检与同轮过期裁决过滤，内置 3 步死循环检测、`Ctrl+A + clear_first` 重复去重与空轮熔断；**单任务最大步数**可在「核心设置 → DeepSeek 引擎」自由配置（`0~500 步`，默认 `50` 步，`0` 表示不限制）并支持热更新。
@@ -56,7 +62,7 @@
 | **多模态 KV Cache + 语音同步** | `fast_ctx` / `verifier_ctx` 分离 + Append-Only + `[SPOKEN_TO_USER]` | 真实 Win11 记事本双轮 E2E 命中 **`69.5%` (`1,792/2,580`)**；多轮可达 **`76.9% → 92.8%`** | 携带 `[SPOKEN_TO_USER]` 不击穿 128-token 缓存块 |
 | **并发多级 TTS** | Tier 1 DeepSeek `POST /v1/tools/tts` (`pcm` 24kHz) + Tier 2 WinRT OneCore | DeepSeek 暖 TTFA **`~1.46 s`**；本地 WinRT OneCore 热态 **`11.2 ms`**（`speak_ttfa = 6.7 ms`） | 避开 `format="wav"` 24.8 小时假帧头坑；零新依赖、不阻塞桌面点击 |
 | **真实 Win11 中文输入 & WDA** | 分阶段 15ms 修饰键 `Ctrl+V` 无损粘贴 + `WDA_EXCLUDEFROMCAPTURE` | Win11 WinUI3 记事本双轮中英输入 **100% 逐字准确**；BitBlt 捕获自身 UI 帧差 **`MAD = 0.00`** | 修复 Win11 WinUI3 `KEYEVENTF_UNICODE` 批量乱码与 `GetAsyncKeyState` 吐 `v` 竞态 |
-| **全量自动化验证成绩** | 离线单元测试 + Live DeepSeek API + Live Win11 桌面闭环 E2E | **`177` 离线通过 + `4` Live API 通过 + `5` Live Desktop 通过**（`0 px` 5 点硬件校准误差、`0` 密钥泄漏、`ruff` 0 错） | 真机 DWM 截屏与 5 分类零滚动设置页逐张核验通过 |
+| **全量自动化验证成绩** | 离线单元测试 + Live DeepSeek API + Live Win11 桌面闭环 E2E | **`182` 离线通过 + `4` Live API 通过 + `5` Live Desktop 通过**（`0 px` 5 点硬件校准误差、`0` 密钥泄漏、`ruff` 0 错） | 真机 DWM 截屏与 5 分类零滚动设置页逐张核验通过 |
 
 **详细架构与实测报告**：
 - 设计权衡与逐点批判分析：[docs/DECISION_ANALYSIS.md](docs/DECISION_ANALYSIS.md)
@@ -89,7 +95,7 @@
 在仓库根目录的 Windows PowerShell 5.1 中执行：
 
 ```powershell
-# 1. 一键生成原生中文安装包 dist\TryDeepSeekFastComputerUse-Setup-0.4.0-win64.exe + SHA256SUMS.txt
+# 1. 一键生成原生中文安装包 dist\TryDeepSeekFastComputerUse-Setup-0.5.0-win64.exe + SHA256SUMS.txt
 #    （自动先调用 build_exe.ps1，再调用本机 Inno Setup 6 ISCC.exe；若未安装 Inno Setup 可执行 winget install JRSoftware.InnoSetup）
 .\scripts\build_installer.ps1
 

@@ -21,8 +21,8 @@ from try_ds_fast_cu.core.models import (
     VisualTurnBundle,
 )
 
-from .capture import create_default_capturer, get_cursor_norm
-from .collage import CollageBuilder, encode_single_frame
+from .capture import create_default_capturer, get_cursor_norm, get_cursor_state
+from .collage import CollageBuilder, build_calibration_zoom_crop, encode_single_frame
 from .diff import FrameDiffGate
 
 
@@ -120,13 +120,24 @@ class VisionPipeline:
     def get_monitor_spec(self) -> MonitorSpec:
         return self._capturer.get_monitor_spec()
 
-    def _safe_cursor_norm(self) -> tuple[int, int] | None:
+    def _safe_cursor_state(
+        self,
+    ) -> tuple[tuple[int, int] | None, tuple[int, int] | None, str]:
         if not self._read_cursor:
-            return None
+            return None, None, ""
         try:
-            return get_cursor_norm(self.get_monitor_spec())
+            state = get_cursor_state(self.get_monitor_spec())
+            if state is not None:
+                return state[0], state[1], state[2]
         except Exception:
-            return None
+            pass
+        try:
+            return get_cursor_norm(self.get_monitor_spec()), None, ""
+        except Exception:
+            return None, None, ""
+
+    def _safe_cursor_norm(self) -> tuple[int, int] | None:
+        return self._safe_cursor_state()[0]
 
     def capture_single(
         self,
@@ -143,14 +154,17 @@ class VisionPipeline:
 
         owned = _ensure_owned_contiguous(raw)
         h, w = owned.shape[:2]
+        cur_norm, cur_phys, cur_shape = self._safe_cursor_state()
         frame = CapturedFrame(
             timestamp_mono=now_mono,
             rel_time_s=0.0,
             bgra=owned,
             width=w,
             height=h,
-            cursor_norm=self._safe_cursor_norm(),
+            cursor_norm=cur_norm,
             click_markers=tuple(click_markers),
+            cursor_phys=cur_phys,
+            cursor_shape=cur_shape,
         )
 
         # Anchor cumulative 1..9 mode at this initial frame
@@ -253,6 +267,7 @@ class VisionPipeline:
                 owned = _ensure_owned_contiguous(raw_arr)
                 h, w = owned.shape[:2]
                 frame_markers = markers_tuple if not kept_frames else ()
+                cur_norm, cur_phys, cur_shape = self._safe_cursor_state()
                 kept_frames.append(
                     CapturedFrame(
                         timestamp_mono=now_mono,
@@ -260,8 +275,10 @@ class VisionPipeline:
                         bgra=owned,
                         width=w,
                         height=h,
-                        cursor_norm=self._safe_cursor_norm(),
+                        cursor_norm=cur_norm,
                         click_markers=frame_markers,
+                        cursor_phys=cur_phys,
+                        cursor_shape=cur_shape,
                     )
                 )
                 prev_thumb = thumb
@@ -305,6 +322,7 @@ class VisionPipeline:
                 last_fallback_raw = _ensure_owned_contiguous(raw)
                 last_fallback_mono = time.perf_counter()
             h, w = last_fallback_raw.shape[:2]
+            cur_norm, cur_phys, cur_shape = self._safe_cursor_state()
             kept_frames.append(
                 CapturedFrame(
                     timestamp_mono=last_fallback_mono,
@@ -312,8 +330,10 @@ class VisionPipeline:
                     bgra=last_fallback_raw,
                     width=w,
                     height=h,
-                    cursor_norm=self._safe_cursor_norm(),
+                    cursor_norm=cur_norm,
                     click_markers=markers_tuple,
+                    cursor_phys=cur_phys,
+                    cursor_shape=cur_shape,
                 )
             )
             if frames_sampled == 0:
@@ -330,6 +350,8 @@ class VisionPipeline:
                 height=latest_frame.height,
                 cursor_norm=latest_frame.cursor_norm,
                 click_markers=markers_tuple,
+                cursor_phys=latest_frame.cursor_phys,
+                cursor_shape=latest_frame.cursor_shape,
             )
         else:
             latest_frame_for_primary = latest_frame
@@ -403,6 +425,24 @@ class VisionPipeline:
         if not frames:
             return None
         return self._collage.build(frames[-9:], save_path=out_path)
+
+    def build_calibration_crop(
+        self,
+        frame: CapturedFrame,
+        *,
+        anchor_norm: tuple[int, int] | None = None,
+        click_norm: tuple[int, int] | None = None,
+        half_span_norm: int = 180,
+        save_path: Path | None = None,
+    ) -> EncodedImage:
+        """Build an on-demand HD zoomed calibration grid crop around real cursor/click."""
+        return build_calibration_zoom_crop(
+            frame,
+            anchor_norm=anchor_norm,
+            click_norm=click_norm,
+            half_span_norm=half_span_norm,
+            save_path=save_path,
+        )
 
     def close(self) -> None:
         self._collage.clear_cache()

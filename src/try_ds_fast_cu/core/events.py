@@ -118,6 +118,28 @@ class TtsStateEvent(AppEvent):
     rtt_ms: float = 0.0
 
 
+@dataclass(frozen=True)
+class DebugToolEvent(AppEvent):
+    """Structured live telemetry event streamed into the floating Debug Mini-Panel."""
+
+    epoch_id: int
+    step_id: int
+    kind: Literal["tool", "judge", "context_prune", "barge_in", "calibration"] = "tool"
+    tool_name: str = ""
+    params_summary: str = ""
+    trigger_reason: str = ""
+    real_cursor_norm: tuple[int, int] | None = None
+    real_cursor_shape: str = ""
+    physical_pos: tuple[int, int] | None = None
+    diff_mad: float | None = None
+    duration_ms: float = 0.0
+    ok: bool = True
+    error: str = ""
+    context_mode: str = "KV保缓存"
+    pruned_count: int = 0
+    preview_image_path: str | None = None
+
+
 E = TypeVar("E", bound=AppEvent)
 EventHandler = Callable[[Any], None]
 

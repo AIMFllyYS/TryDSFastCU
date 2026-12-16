@@ -9,6 +9,7 @@ from .bridge import (
     default_set_exclude_from_capture,
     is_offscreen_platform,
 )
+from .debug_panel import DebugMiniPanel
 from .dwm_glass import apply_dwm_glass, hex_to_rgb, rgb_to_win32_colorref
 from .floating_bar import FloatingTopBar
 from .icon import DEFAULT_ICON_SIZES, create_app_icon, render_app_image, render_app_pixmap
@@ -47,6 +48,7 @@ __all__ = [
     "AnnotationOverlay",
     "AsyncEngineThread",
     "DEFAULT_ICON_SIZES",
+    "DebugMiniPanel",
     "FloatingTopBar",
     "GlassCard",
     "GlassComboBox",

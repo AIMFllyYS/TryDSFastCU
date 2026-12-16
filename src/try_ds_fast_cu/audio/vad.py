@@ -104,6 +104,8 @@ class VadSegmenter:
     ONSET_CONSECUTIVE_FRAMES = 3  # 60ms at 20ms/frame
     INTERIM_MIN_SPEECH_MS = 1200  # >= 1.2s continuous speech before interim ASR
     INTERIM_MIN_INTERVAL_MS = 1500  # at most once per 1.5s
+    BARGE_IN_PROBE_SPEECH_MS = 600  # Fast 600ms speech probe while Agent is actively working
+    BARGE_IN_TTS_RMS_MULT = 1.25  # Slightly elevated RMS bar while TTS is speaking to filter soft echo
     MIN_VOICED_SPEECH_MS = 300
     MIN_VOICED_SPEECH_FRAMES = 10
     MIN_VOICED_SPEECH_RATIO = 0.28
@@ -197,6 +199,12 @@ class VadSegmenter:
         self._tts_speaking: bool = False
         self._tts_guard_until_mono: float = 0.0
         self._tts_tail_frames_remaining: int = 0
+        self._barge_in_passthrough: bool = False
+        self._agent_busy: bool = False
+        self._barge_in_probe_sent: bool = False
+        self._barge_in_probe_frames: int = max(
+            1, math.ceil(self.BARGE_IN_PROBE_SPEECH_MS / self._frame_ms)
+        )
 
     @property
     def config(self) -> AudioConfig:
@@ -259,6 +267,18 @@ class VadSegmenter:
                 self._tts_guard_until_mono = 0.0
                 self._tts_tail_frames_remaining = 0
 
+    def set_barge_in_passthrough(self, enabled: bool) -> None:
+        """Allow voice barge-in during TTS playback (paired with orchestrator self-echo text filter)."""
+        with self._lock:
+            self._barge_in_passthrough = bool(enabled)
+
+    def set_agent_busy(self, busy: bool) -> None:
+        """Inform VAD whether Agent is currently working so fast barge-in probes can fire."""
+        with self._lock:
+            self._agent_busy = bool(busy)
+            if not self._agent_busy:
+                self._barge_in_probe_sent = False
+
     def set_tts_speaking(self, speaking: bool) -> None:
         """Gate auto-VAD during TTS playback + trailing `echo_tail_guard_ms` hold-off.
 
@@ -269,7 +289,7 @@ class VadSegmenter:
                 self._tts_speaking = True
                 self._tts_guard_until_mono = float("inf")
                 self._tts_tail_frames_remaining = 0
-                if self._echo_gate_enabled and not self._ptt_active:
+                if self._echo_gate_enabled and not self._ptt_active and not self._barge_in_passthrough:
                     self._reset_utterance_locked()
                     self._onset_frames.clear()
                     self._pre_roll.clear()
@@ -469,8 +489,13 @@ class VadSegmenter:
                 float(self._config.rms_threshold),
                 self._noise_floor_rms * self.NOISE_FLOOR_MULTIPLIER,
             )
+            effective_gate = (
+                rms_gate * self.BARGE_IN_TTS_RMS_MULT
+                if (echo_gated and self._barge_in_passthrough)
+                else rms_gate
+            )
 
-            if rms >= rms_gate:
+            if rms >= effective_gate:
                 is_speech = bool(self._vad.is_speech(chunk_bytes, self._sample_rate))
             else:
                 is_speech = False
@@ -509,7 +534,7 @@ class VadSegmenter:
             elif self._config.push_to_talk:
                 # In PTT mode when button is not pressed, do not auto-trigger VAD.
                 pass
-            elif echo_gated:
+            elif echo_gated and not self._barge_in_passthrough:
                 # Suppress auto-VAD onset/interim/final while TTS is speaking or in tail guard.
                 reported_is_speech = False
                 if self._onset_frames:
@@ -566,6 +591,19 @@ class VadSegmenter:
                         dur_ms = total_frames * float(self._frame_ms)
                         final_payload = (pcm_bytes, dur_ms)
                     self._reset_utterance_locked()
+                elif (
+                    self._barge_in_passthrough
+                    and self._agent_busy
+                    and not self._barge_in_probe_sent
+                    and self._speech_frames_count >= self._barge_in_probe_frames
+                ):
+                    # Fast barge-in probe while Agent is working: lets orchestrator verify non-empty
+                    # non-echo speech and soft-brake desktop clicks in <1s without waiting for sentence end!
+                    pcm_bytes = b"".join(self._utterance_frames)
+                    dur_ms = total_frames * float(self._frame_ms)
+                    interim_payload = (pcm_bytes, dur_ms)
+                    self._barge_in_probe_sent = True
+                    self._last_interim_total_frames = total_frames
                 elif (
                     self._config.enable_interim_asr
                     and not is_speech
@@ -633,6 +671,7 @@ class VadSegmenter:
         self._max_continuous_speech_frames = 0
         self._trailing_silence_frames = 0
         self._interim_emitted_for_pause = False
+        self._barge_in_probe_sent = False
         self._last_interim_total_frames = -self._interim_min_interval_frames
 
     @staticmethod

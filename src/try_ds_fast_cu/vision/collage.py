@@ -18,7 +18,7 @@ import numpy as np
 
 from try_ds_fast_cu.core.models import CapturedFrame, EncodedImage
 
-from .markers import draw_visual_markers
+from .markers import draw_calibration_grid, draw_visual_markers
 
 _GRID_TABLE: dict[int, tuple[int, int]] = {
     1: (1, 1),
@@ -115,10 +115,12 @@ def encode_single_frame(
     draw_visual_markers(
         bgr,
         cursor_norm=frame.cursor_norm,
+        cursor_shape=frame.cursor_shape,
         click_markers=frame.click_markers,
         timestamp_label=timestamp_label,
         draw_cursor=draw_cursor,
         draw_clicks=draw_clicks,
+        draw_rulers=True,
         in_place=True,
     )
     jpeg_bytes = _encode_jpeg(bgr, jpeg_quality)
@@ -132,6 +134,74 @@ def encode_single_frame(
         grid_shape=(1, 1),
         timestamps_s=(float(frame.rel_time_s),),
         capture_ms=float(capture_ms),
+        encode_ms=encode_ms,
+        is_collage=False,
+        saved_path=saved,
+    )
+
+
+def build_calibration_zoom_crop(
+    frame: CapturedFrame,
+    *,
+    anchor_norm: tuple[int, int] | None = None,
+    click_norm: tuple[int, int] | None = None,
+    half_span_norm: int = 180,
+    out_width: int = 768,
+    out_height: int = 480,
+    jpeg_quality: int = 78,
+    save_path: Path | None = None,
+) -> EncodedImage:
+    """Build a zoomed HD calibration crop around real cursor/click with explicit `[0..1000]` grid."""
+    t0 = time.perf_counter()
+    raw = np.asarray(frame.bgra, dtype=np.uint8)
+    src_h, src_w = raw.shape[:2]
+    center = anchor_norm or frame.cursor_norm or click_norm or (500, 500)
+    cx = max(0, min(1000, int(center[0])))
+    cy = max(0, min(1000, int(center[1])))
+    span = max(60, min(350, int(half_span_norm)))
+
+    x0_n = max(0, cx - span)
+    x1_n = min(1000, x0_n + span * 2)
+    x0_n = max(0, x1_n - span * 2)
+
+    y0_n = max(0, cy - span)
+    y1_n = min(1000, y0_n + span * 2)
+    y0_n = max(0, y1_n - span * 2)
+
+    px0 = max(0, min(src_w - 2, int(round(x0_n * (src_w - 1) / 1000.0))))
+    px1 = max(px0 + 2, min(src_w, int(round(x1_n * (src_w - 1) / 1000.0)) + 1))
+    py0 = max(0, min(src_h - 2, int(round(y0_n * (src_h - 1) / 1000.0))))
+    py1 = max(py0 + 2, min(src_h, int(round(y1_n * (src_h - 1) / 1000.0)) + 1))
+
+    # Recompute exact normalized bounds matching the integer pixel slice
+    exact_x0 = px0 * 1000.0 / max(1, src_w - 1)
+    exact_x1 = (px1 - 1) * 1000.0 / max(1, src_w - 1)
+    exact_y0 = py0 * 1000.0 / max(1, src_h - 1)
+    exact_y1 = (py1 - 1) * 1000.0 / max(1, src_h - 1)
+
+    crop_raw = np.ascontiguousarray(raw[py0:py1, px0:px1])
+    crop_bgr = resize_bgra_to_bgr(crop_raw, out_width, out_height)
+    annotated = draw_calibration_grid(
+        crop_bgr,
+        x0_norm=exact_x0,
+        y0_norm=exact_y0,
+        x1_norm=exact_x1,
+        y1_norm=exact_y1,
+        cursor_norm=frame.cursor_norm,
+        cursor_shape=frame.cursor_shape,
+        click_norm=click_norm,
+    )
+    jpeg_bytes = _encode_jpeg(annotated, jpeg_quality)
+    encode_ms = (time.perf_counter() - t0) * 1000.0
+    saved = _write_if_requested(jpeg_bytes, save_path)
+    return EncodedImage(
+        jpeg_bytes=jpeg_bytes,
+        width=out_width,
+        height=out_height,
+        frame_count=1,
+        grid_shape=(1, 1),
+        timestamps_s=(float(frame.rel_time_s),),
+        capture_ms=0.0,
         encode_ms=encode_ms,
         is_collage=False,
         saved_path=saved,
@@ -193,10 +263,12 @@ class CollageBuilder:
         draw_visual_markers(
             tile,
             cursor_norm=frame.cursor_norm,
+            cursor_shape=frame.cursor_shape,
             click_markers=frame.click_markers,
             timestamp_label=ts_label,
             draw_cursor=self.draw_cursor,
             draw_clicks=self.draw_clicks,
+            draw_rulers=False,
             in_place=True,
         )
         self._tile_cache[cache_key] = tile

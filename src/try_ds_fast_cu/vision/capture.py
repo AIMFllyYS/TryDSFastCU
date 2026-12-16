@@ -74,6 +74,31 @@ class _MONITORINFO(ctypes.Structure):
     ]
 
 
+class _CURSORINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wt.DWORD),
+        ("flags", wt.DWORD),
+        ("hCursor", ctypes.c_void_p),
+        ("ptScreenPos", wt.POINT),
+    ]
+
+
+_STANDARD_CURSORS: tuple[tuple[int, str], ...] = (
+    (32512, "ARROW"),       # IDC_ARROW
+    (32513, "IBEAM"),       # IDC_IBEAM
+    (32514, "WAIT"),        # IDC_WAIT
+    (32515, "CROSS"),       # IDC_CROSS
+    (32649, "HAND"),        # IDC_HAND
+    (32650, "WAIT"),        # IDC_APPSTARTING
+    (32642, "SIZE"),        # IDC_SIZENWSE
+    (32643, "SIZE"),        # IDC_SIZENESW
+    (32644, "SIZE"),        # IDC_SIZEWE
+    (32645, "SIZE"),        # IDC_SIZENS
+    (32646, "SIZE"),        # IDC_SIZEALL
+)
+_cursor_handle_map: dict[int, str] | None = None
+
+
 _win32_configured = False
 _dpi_initialized = False
 _init_lock = threading.RLock()
@@ -103,6 +128,10 @@ def _configure_win32_apis() -> tuple[Any, Any, Any]:
                 user32.GetMonitorInfoW.restype = wt.BOOL
                 user32.GetCursorPos.argtypes = [ctypes.POINTER(wt.POINT)]
                 user32.GetCursorPos.restype = wt.BOOL
+                user32.GetCursorInfo.argtypes = [ctypes.POINTER(_CURSORINFO)]
+                user32.GetCursorInfo.restype = wt.BOOL
+                user32.LoadCursorW.argtypes = [wt.HINSTANCE, ctypes.c_void_p]
+                user32.LoadCursorW.restype = ctypes.c_void_p
 
                 gdi32.CreateCompatibleDC.argtypes = [wt.HDC]
                 gdi32.CreateCompatibleDC.restype = wt.HDC
@@ -184,8 +213,30 @@ def query_primary_monitor_spec() -> MonitorSpec:
     return probe_display_geometry().to_monitor_spec()
 
 
-def get_cursor_norm(spec: MonitorSpec) -> tuple[int, int] | None:
-    """Read-only query of current mouse cursor normalized into `[0..1000]` on `spec`."""
+def _get_cursor_shape_map(user32: Any) -> dict[int, str]:
+    global _cursor_handle_map
+    if _cursor_handle_map is not None:
+        return _cursor_handle_map
+    mapping: dict[int, str] = {}
+    for idc, label in _STANDARD_CURSORS:
+        try:
+            handle = user32.LoadCursorW(None, ctypes.c_void_p(idc))
+            if handle:
+                mapping[int(handle)] = label
+        except Exception:
+            continue
+    _cursor_handle_map = mapping
+    return mapping
+
+
+def get_cursor_state(
+    spec: MonitorSpec,
+) -> tuple[tuple[int, int], tuple[int, int], str] | None:
+    """Read-only query of real Win32 mouse position & cursor shape.
+
+    Returns `((x_norm, y_norm), (phys_x, phys_y), shape)` where `shape` is one of
+    `"ARROW"`, `"HAND"`, `"IBEAM"`, `"WAIT"`, `"CROSS"`, `"SIZE"`, or `"UNKNOWN"`.
+    """
     if not _IS_WINDOWS:
         return None
     ensure_dpi_awareness()
@@ -193,7 +244,22 @@ def get_cursor_norm(spec: MonitorSpec) -> tuple[int, int] | None:
     pt = wt.POINT()
     if not user32.GetCursorPos(ctypes.byref(pt)):
         return None
-    return CoordinateMapper.from_monitor_spec(spec).phys_to_norm(pt.x, pt.y)
+    norm = CoordinateMapper.from_monitor_spec(spec).phys_to_norm(pt.x, pt.y)
+    shape = "UNKNOWN"
+    try:
+        ci = _CURSORINFO()
+        ci.cbSize = ctypes.sizeof(_CURSORINFO)
+        if user32.GetCursorInfo(ctypes.byref(ci)) and ci.hCursor:
+            shape = _get_cursor_shape_map(user32).get(int(ci.hCursor), "UNKNOWN")
+    except Exception:
+        shape = "UNKNOWN"
+    return norm, (int(pt.x), int(pt.y)), shape
+
+
+def get_cursor_norm(spec: MonitorSpec) -> tuple[int, int] | None:
+    """Read-only query of current mouse cursor normalized into `[0..1000]` on `spec`."""
+    state = get_cursor_state(spec)
+    return state[0] if state is not None else None
 
 
 class Win32BitBltCapturer:

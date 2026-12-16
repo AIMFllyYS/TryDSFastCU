@@ -202,6 +202,9 @@ class AppRuntime:
                 enabled=updated.tts.gate_vad_while_speaking,
                 tail_guard_ms=updated.tts.echo_tail_guard_ms,
             )
+        set_barge = getattr(self.audio, "set_barge_in_passthrough", None)
+        if callable(set_barge):
+            set_barge(bool(updated.audio.enable_voice_barge_in))
         if self.tts is not None:
             self.tts.update_config(updated)
         self.safety_monitor.update_config(updated.safety)
@@ -281,6 +284,7 @@ def build_runtime(
         enabled=config.tts.gate_vad_while_speaking,
         tail_guard_ms=config.tts.echo_tail_guard_ms,
     )
+    audio_service.set_barge_in_passthrough(bool(config.audio.enable_voice_barge_in))
     tts_service = TtsService(
         config,
         http_client=llm_client.audio_http_client,
@@ -389,6 +393,7 @@ def _run_smoke_offscreen(
         WINDOW_TITLE,
         AnnotationOverlay,
         AsyncEngineThread,
+        DebugMiniPanel,
         FloatingTopBar,
         MainWindow,
         QtEventBridge,
@@ -429,6 +434,10 @@ def _run_smoke_offscreen(
         config,
         exclude_from_capture_fn=set_window_exclude_from_capture,
     )
+    debug_panel = DebugMiniPanel(
+        config,
+        exclude_from_capture_fn=set_window_exclude_from_capture,
+    )
     overlay = AnnotationOverlay(
         config,
         exclude_from_capture_fn=set_window_exclude_from_capture,
@@ -446,6 +455,7 @@ def _run_smoke_offscreen(
         theme_manager=theme_manager,
         floating_bar=floating_bar,
         thinking_hud=thinking_hud,
+        debug_panel=debug_panel,
         overlay=overlay,
         trace_inspector=trace_inspector,
         audio_devices_provider=runtime.audio.list_input_devices,
@@ -479,6 +489,8 @@ def _run_smoke_offscreen(
         )
         hud_img = thinking_hud.render_to_image()
         thinking_hud.clear_hud()
+        debug_img = debug_panel.render_to_image()
+        debug_panel.clear_events()
 
         app.processEvents()
         writable_base, is_portable = resolve_writable_base_dir()
@@ -497,6 +509,7 @@ def _run_smoke_offscreen(
             "default_theme_id": theme_manager.current_theme_id.value,
             "themes_verified": verified_themes,
             "thinking_hud_rendered": not hud_img.isNull(),
+            "debug_panel_rendered": not debug_img.isNull(),
             "svg_icons_ok": svg_icon_ok,
             "svg_icons_count": len(ICON_NAMES),
             "tts_wired": runtime.tts is not None,
@@ -642,6 +655,7 @@ def main(argv: list[str] | None = None) -> int:
         WINDOW_TITLE,
         AnnotationOverlay,
         AsyncEngineThread,
+        DebugMiniPanel,
         FloatingTopBar,
         MainWindow,
         QtEventBridge,
@@ -682,6 +696,10 @@ def main(argv: list[str] | None = None) -> int:
         config,
         exclude_from_capture_fn=set_window_exclude_from_capture,
     )
+    debug_panel = DebugMiniPanel(
+        config,
+        exclude_from_capture_fn=set_window_exclude_from_capture,
+    )
     overlay = AnnotationOverlay(
         config,
         exclude_from_capture_fn=set_window_exclude_from_capture,
@@ -700,6 +718,7 @@ def main(argv: list[str] | None = None) -> int:
         theme_manager=theme_manager,
         floating_bar=floating_bar,
         thinking_hud=thinking_hud,
+        debug_panel=debug_panel,
         overlay=overlay,
         trace_inspector=trace_inspector,
         audio_devices_provider=runtime.audio.list_input_devices,

@@ -89,6 +89,7 @@ from .theme import (
 SHORTCUT_MODE = "Alt+M"
 SHORTCUT_TTS = "Alt+T"
 SHORTCUT_HUD = "Alt+H"
+SHORTCUT_DEBUG = "Alt+B"
 SHORTCUT_PAUSE = "Alt+P"
 SHORTCUT_TRACE = "Alt+I"
 SHORTCUT_APPROVE = "Ctrl+Return"
@@ -347,11 +348,12 @@ class FloatingTopBar(QWidget):
     trace_inspector_toggled = Signal(bool)
     tts_toggled = Signal(bool)  # True = TTS enabled, False = muted
     thinking_hud_toggled = Signal(bool)  # True = HUD shown, False = hidden
+    debug_panel_toggled = Signal(bool)  # True = Live Debug Mini-Panel shown
     exit_streaming_clicked = Signal()
     confirm_decision = Signal(bool)  # True = approve, False = reject
     bottom_anchor_changed = Signal(int)  # Logical Y below pill for ThinkingGlassHud
 
-    PILL_WIDTH = 860
+    PILL_WIDTH = 896
     PILL_HEIGHT = 52
 
     def __init__(
@@ -572,6 +574,17 @@ class FloatingTopBar(QWidget):
         self.hud_btn.toggled.connect(self._on_hud_btn_toggled)
         pill_layout.addWidget(self.hud_btn)
 
+        # Live Debug Mode Mini-Panel Toggle
+        self.debug_btn = _icon_btn(
+            "bug",
+            "pillDebugBtn",
+            _tip("实时调试小面板：查看工具调用、触发机制与落点校准", SHORTCUT_DEBUG),
+            checkable=True,
+        )
+        self.debug_btn.setChecked(bool(getattr(self._config.ui, "show_debug_panel", False)))
+        self.debug_btn.toggled.connect(self.debug_panel_toggled.emit)
+        pill_layout.addWidget(self.debug_btn)
+
         # Pause / Resume
         self.pause_btn = _icon_btn("pause", "pillIconBtn", _tip("暂停 / 继续执行", SHORTCUT_PAUSE))
         self.pause_btn.clicked.connect(self._on_pause_clicked)
@@ -748,7 +761,7 @@ class FloatingTopBar(QWidget):
                 font-weight: 700;
             }}
             QPushButton#pillIconBtn, QPushButton#pillTraceBtn, QPushButton#pillExitBtn,
-            QPushButton#pillTtsBtn, QPushButton#pillHudBtn {{
+            QPushButton#pillTtsBtn, QPushButton#pillHudBtn, QPushButton#pillDebugBtn {{
                 background-color: {btn_bg};
                 color: {t.text_primary};
                 border: 1px solid {btn_bd};
@@ -759,25 +772,26 @@ class FloatingTopBar(QWidget):
             }}
             QPushButton#pillIconBtn:hover, QPushButton#pillTraceBtn:hover,
             QPushButton#pillExitBtn:hover, QPushButton#pillTtsBtn:hover,
-            QPushButton#pillHudBtn:hover {{
+            QPushButton#pillHudBtn:hover, QPushButton#pillDebugBtn:hover {{
                 background-color: {btn_hover};
                 border-color: {rgba_str(t.accent_primary, 0.38)};
             }}
             QPushButton#pillIconBtn:pressed, QPushButton#pillTraceBtn:pressed,
             QPushButton#pillExitBtn:pressed, QPushButton#pillTtsBtn:pressed,
-            QPushButton#pillHudBtn:pressed {{
+            QPushButton#pillHudBtn:pressed, QPushButton#pillDebugBtn:pressed {{
                 background-color: {rgba_str(t.accent_primary, 0.22)};
             }}
             QPushButton#pillIconBtn:focus, QPushButton#pillTraceBtn:focus,
             QPushButton#pillExitBtn:focus, QPushButton#pillTtsBtn:focus,
-            QPushButton#pillHudBtn:focus {{
+            QPushButton#pillHudBtn:focus, QPushButton#pillDebugBtn:focus {{
                 outline: none;
             }}
             QFrame#pillDivider {{
                 background-color: {btn_bd};
                 border: none;
             }}
-            QPushButton#pillTraceBtn:checked, QPushButton#pillHudBtn:checked {{
+            QPushButton#pillTraceBtn:checked, QPushButton#pillHudBtn:checked,
+            QPushButton#pillDebugBtn:checked {{
                 background-color: {t.accent_primary_soft};
                 border-color: {rgba_str(t.accent_primary, 0.55)};
                 color: {t.accent_primary};
@@ -1118,6 +1132,7 @@ class FloatingTopBar(QWidget):
         set_button_icon(self.ptt_btn, "mic", t.accent_emerald, 15)
         set_button_icon(self.send_text_btn, "send", "#FFFFFF", 13)
         set_button_icon(self.hud_btn, "sparkles", t.text_secondary, 16, on_color=t.accent_primary)
+        set_button_icon(self.debug_btn, "bug", t.text_secondary, 16, on_color=t.accent_primary)
         set_button_icon(self.trace_btn, "activity", t.text_secondary, 16, on_color=t.accent_primary)
         set_button_icon(self.exit_btn, "log-out", t.text_secondary, 16)
         set_button_icon(self.stop_btn, "stop", t.accent_rose, 13, stroke=2.4)
@@ -1157,6 +1172,7 @@ class FloatingTopBar(QWidget):
             "mode": bind(SHORTCUT_MODE, self.toggle_input_mode),
             "tts": bind(SHORTCUT_TTS, self.tts_btn.toggle),
             "hud": bind(SHORTCUT_HUD, self.hud_btn.toggle),
+            "debug": bind(SHORTCUT_DEBUG, self.debug_btn.toggle),
             "pause": bind(SHORTCUT_PAUSE, self.pause_btn.click),
             "trace": bind(SHORTCUT_TRACE, self.trace_btn.toggle),
             "approve": bind(SHORTCUT_APPROVE, lambda: self._confirm_via_shortcut(True), app_wide=False),
@@ -1221,6 +1237,11 @@ class FloatingTopBar(QWidget):
         self.hud_btn.blockSignals(True)
         self.hud_btn.setChecked(self._hud_enabled)
         self.hud_btn.blockSignals(False)
+
+    def set_debug_button_checked(self, checked: bool) -> None:
+        self.debug_btn.blockSignals(True)
+        self.debug_btn.setChecked(bool(checked))
+        self.debug_btn.blockSignals(False)
 
     # ------------------------------------------------------------------
     # Live Telemetry / Event Slots

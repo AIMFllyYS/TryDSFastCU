@@ -1839,3 +1839,85 @@ def test_v040_max_steps_and_verifier_interval_settings_controls(
     finally:
         win.shutdown()
 
+
+def test_v050_debug_mini_panel_floating_toggle_and_settings(
+    qapp: QApplication,
+    tmp_path: Path,
+) -> None:
+    from try_ds_fast_cu.core.events import DebugToolEvent
+    from try_ds_fast_cu.ui import DebugMiniPanel
+
+    sample_jpg = _make_sample_jpeg(tmp_path / "calib_preview.jpg", 320, 200, "#101828", "CALIB")
+    cfg_path = tmp_path / "data" / "config.json"
+    cfg = AppConfig(data_dir=str(tmp_path / "data"))
+    bus = EventBus()
+
+    win = MainWindow(
+        config=cfg,
+        event_bus=bus,
+        env_path=tmp_path / ".env",
+        config_path=cfg_path,
+        sessions_dir=tmp_path / "data" / "sessions",
+    )
+    try:
+        assert isinstance(win.debug_panel, DebugMiniPanel)
+        assert win.enable_precision_judge_cb.isChecked() is True
+        assert win.voice_barge_in_cb.isChecked() is True
+        assert win.show_debug_panel_cb.isChecked() is False
+        assert win.exclude_debug_panel_cb.isChecked() is True
+
+        # Streaming debug events flow over EventBus -> QtEventBridge -> DebugMiniPanel!
+        bus.publish(
+            DebugToolEvent(
+                epoch_id=2,
+                step_id=3,
+                kind="tool",
+                tool_name="click",
+                params_summary="(199,780)",
+                trigger_reason="Judge标尺校准",
+                real_cursor_norm=(199, 780),
+                real_cursor_shape="HAND",
+                physical_pos=(509, 1247),
+                diff_mad=8.4,
+                duration_ms=105.0,
+                ok=True,
+                context_mode="已裁剪(2轮防锚定)",
+                pruned_count=2,
+                preview_image_path=str(sample_jpg),
+            )
+        )
+        assert _pump_events(qapp, lambda: win.debug_panel.event_count == 1)
+        assert win.debug_panel.feed_list.count() == 1
+        assert "click (199,780)" in win.debug_panel.feed_list.item(0).text()
+        assert "Judge标尺校准" in win.debug_panel.feed_list.item(0).text()
+        assert win.debug_panel.last_context_mode == "已裁剪(2轮防锚定)"
+        assert win.debug_panel.last_preview_path == str(sample_jpg)
+        assert not win.debug_panel.render_to_image().isNull()
+
+        # FloatingTopBar bug button toggles DebugMiniPanel & syncs settings checkbox
+        win.floating_bar.show()
+        qapp.processEvents()
+        win.floating_bar.debug_btn.click()
+        assert win.show_debug_panel_cb.isChecked() is True
+        assert win.debug_panel.isVisible() is True
+
+        # Theme switch updates DebugMiniPanel cleanly across all 4 themes
+        for tid in (ThemeId.IOS_DARK_GLASS, ThemeId.SKY_MINT_GLASS, ThemeId.WARM_IVORY_GLASS, ThemeId.IOS_LIGHT_GLASS):
+            win.select_theme(tid)
+
+        # Save settings persists all v0.5.0 toggles cleanly
+        win.voice_barge_in_cb.setChecked(False)
+        win.enable_precision_judge_cb.setChecked(False)
+        saved = win.save_settings()
+        assert saved is not None
+        assert saved.ui.show_debug_panel is True
+        assert saved.audio.enable_voice_barge_in is False
+        assert saved.model.enable_precision_judge is False
+        reloaded = load_app_config(cfg_path)
+        assert reloaded.ui.show_debug_panel is True
+        assert reloaded.audio.enable_voice_barge_in is False
+        assert reloaded.model.enable_precision_judge is False
+    finally:
+        win.shutdown()
+
+

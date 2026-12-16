@@ -28,6 +28,7 @@ from try_ds_fast_cu.core.events import (
     ActionDispatchedEvent,
     AudioLevelEvent,
     ConfirmRequestEvent,
+    DebugToolEvent,
     EventBus,
     OverlayCommandEvent,
     StateChangedEvent,
@@ -63,6 +64,7 @@ from try_ds_fast_cu.core.models import (
     EngineState,
     FastTrackResponse,
     InputMode,
+    PrecisionJudgeVerdict,
     RiskLevel,
     ThinkingPhase,
     ThinkingSnapshot,
@@ -71,6 +73,7 @@ from try_ds_fast_cu.core.models import (
     VerifierVerdict,
     VisualTurnBundle,
 )
+from try_ds_fast_cu.llm.prompts import PRECISION_JUDGE_SYSTEM_PROMPT
 from try_ds_fast_cu.orchestrator.thinking_distiller import ThinkingDistiller
 
 logger = logging.getLogger(__name__)
@@ -114,6 +117,86 @@ _MAX_CLAMPED_WAIT_MS = 200
 _INTER_ACTION_SETTLE_S = 0.050
 _STUCK_LOOP_REPEAT_THRESHOLD = 3
 _CONSECUTIVE_EMPTY_TURN_LIMIT = 2
+_VOICE_STOP_PHRASES = frozenset(
+    {
+        "停",
+        "停下",
+        "停一下",
+        "停下来",
+        "停止",
+        "先停",
+        "先停一下",
+        "别点了",
+        "不要点了",
+        "先别点",
+        "别动",
+        "暂停",
+        "暂停一下",
+        "stop",
+        "pause",
+    }
+)
+
+
+def _is_voice_stop_command(text: str) -> bool:
+    norm = _normalize_short_utterance(text)
+    if not norm or len(norm) > 10:
+        return False
+    return norm in _VOICE_STOP_PHRASES
+
+
+def _is_text_self_echo(asr_text: str, recent_tts_texts: list[str]) -> bool:
+    """Detect whether `asr_text` is speaker self-echo of currently/recently spoken TTS."""
+    asr_norm = _normalize_short_utterance(asr_text)
+    if len(asr_norm) < 2 or not recent_tts_texts:
+        return False
+    # Explicit urgent stop commands are never swallowed unless identical to the entire TTS string
+    is_stop = asr_norm in _VOICE_STOP_PHRASES
+    for tts_raw in recent_tts_texts:
+        tts_norm = _normalize_short_utterance(tts_raw)
+        if len(tts_norm) < 2:
+            continue
+        if asr_norm == tts_norm:
+            return True
+        if is_stop:
+            continue
+        if len(asr_norm) >= 3 and asr_norm in tts_norm:
+            return True
+        if len(asr_norm) >= 4:
+            # Bigram overlap ratio catches slightly misheard speaker playback
+            asr_bi = {asr_norm[i : i + 2] for i in range(len(asr_norm) - 1)}
+            tts_bi = {tts_norm[i : i + 2] for i in range(len(tts_norm) - 1)}
+            if asr_bi and (len(asr_bi & tts_bi) / len(asr_bi)) >= 0.65:
+                return True
+    return False
+
+
+def _format_action_params_summary(act: ActionSpec) -> str:
+    p = act.params
+    if act.op in ("click", "double_click", "move"):
+        btn = f" {p.get('button')}" if act.op != "move" and p.get("button") not in (None, "left") else ""
+        return f"({p.get('x')},{p.get('y')}){btn}"
+    if act.op == "drag":
+        return f"({p.get('x')},{p.get('y')})->({p.get('to_x')},{p.get('to_y')})"
+    if act.op == "scroll":
+        return f"({p.get('x')},{p.get('y')}) dy={p.get('dy', 0)}"
+    if act.op == "type_text":
+        txt = _compact_str(str(p.get("text", "")), 20)
+        cf = " clear" if p.get("clear_first") else ""
+        return f'"{txt}"{cf}'
+    if act.op == "hotkey":
+        return "+".join(str(k) for k in (p.get("keys") or []))
+    if act.op == "key_press":
+        return str(p.get("key", ""))
+    if act.op == "focus_window":
+        return f'"{_compact_str(str(p.get("title", "")), 20)}"'
+    if act.op == "ask_user":
+        return _compact_str(str(p.get("question", "")), 24)
+    if act.op == "done":
+        return _compact_str(str(p.get("summary", "")), 24)
+    if act.op == "wait":
+        return f"{p.get('ms', 0)}ms"
+    return _compact_str(str(p), 28)
 
 
 def _compact_str(text: str, max_len: int = 48) -> str:
@@ -269,6 +352,7 @@ class OrchestratorEngine:
         self._active_epoch_task: asyncio.Task[None] | None = None
         self._active_asr_tasks: set[asyncio.Task[None]] = set()
         self._verifier_tasks: set[asyncio.Task[None]] = set()
+        self._judge_tasks: set[asyncio.Task[None]] = set()
         self._tts_tasks: set[asyncio.Task[None]] = set()
         self._pending_confirm_future: asyncio.Future[bool] | None = None
 
@@ -299,6 +383,17 @@ class OrchestratorEngine:
         self._last_applied_verifier_step: dict[int, int] = {}
         self._consecutive_empty_turns: int = 0
         self._stuck_loop_triggered: bool = False
+
+        # v0.5.0 Precision Judge, calibration, voice barge-in & live Debug Panel telemetry
+        self._last_clicked_norm: tuple[int, int] | None = None
+        self._consecutive_missed_clicks: int = 0
+        self._pending_judge_directive: str = ""
+        self._epoch_awaiting_user: set[int] = set()
+        self._last_step_trigger_reason: str = "用户指令"
+        self._last_preview_image_path: str | None = None
+        self._recent_tts_echo_cache: deque[tuple[float, str]] = deque(maxlen=12)
+        self._last_voice_epoch_meta: tuple[int, float, str, bool] | None = None
+        self._barge_in_brake_active: bool = False
 
     # ------------------------------------------------------------------
     # Properties (OrchestratorProtocol)
@@ -343,6 +438,13 @@ class OrchestratorEngine:
                     setter(config.model.max_context_turns)
                 except Exception:
                     logger.debug("ContextManager.set_max_turns failed", exc_info=True)
+        if self._audio is not None:
+            set_barge = getattr(self._audio, "set_barge_in_passthrough", None)
+            if callable(set_barge):
+                try:
+                    set_barge(bool(config.audio.enable_voice_barge_in))
+                except Exception:
+                    logger.debug("Audio.set_barge_in_passthrough failed", exc_info=True)
         if self._tts is not None:
             try:
                 self._tts.update_config(config.tts)
@@ -454,6 +556,7 @@ class OrchestratorEngine:
             return
 
         self._spoken_history.append((epoch_id, norm))
+        self._recent_tts_echo_cache.append((time.monotonic(), cleaned))
         if record_for_context and cleaned not in self._pending_spoken_context:
             self._pending_spoken_context.append(cleaned)
             if len(self._pending_spoken_context) > 3:
@@ -553,11 +656,30 @@ class OrchestratorEngine:
         primary_image: EncodedImage | None = None,
         supervisor_note: str | None = None,
         spoken_to_user: str | None = None,
+        calibration_image: EncodedImage | None = None,
+        epoch_id: int = 0,
+        step_id: int = 0,
+        extra_blocks: list[str] | None = None,
     ) -> None:
-        """Pass `spoken_to_user` cleanly to ContextManager while staying mock-compatible."""
-        if _supports_kwarg(ctx.append_user_turn, "spoken_to_user"):
+        """Pass modular v0.5.0 fields cleanly to ContextManager while staying 100% mock-compatible."""
+        extra_text = "\n".join(b.strip() for b in (extra_blocks or []) if b and b.strip())
+        if _supports_kwarg(ctx.append_user_turn, "extra_blocks"):
             ctx.append_user_turn(  # type: ignore[call-arg]
                 text,
+                bundle=bundle,
+                primary_image=primary_image,
+                supervisor_note=supervisor_note,
+                spoken_to_user=spoken_to_user,
+                calibration_image=calibration_image,
+                epoch_id=epoch_id,
+                step_id=step_id,
+                extra_blocks=extra_blocks,
+            )
+            return
+        full_text = f"{text}\n{extra_text}" if extra_text else text
+        if _supports_kwarg(ctx.append_user_turn, "spoken_to_user"):
+            ctx.append_user_turn(  # type: ignore[call-arg]
+                full_text,
                 bundle=bundle,
                 primary_image=primary_image,
                 supervisor_note=supervisor_note,
@@ -569,7 +691,7 @@ class OrchestratorEngine:
             spoken_line = f'[SPOKEN_TO_USER: "{spoken_to_user}"]'
             merged_note = f"{merged_note}\n{spoken_line}" if merged_note else spoken_line
         ctx.append_user_turn(
-            text,
+            full_text,
             bundle=bundle,
             primary_image=primary_image,
             supervisor_note=merged_note,
@@ -610,6 +732,18 @@ class OrchestratorEngine:
                 self._safety.set_ai_active(ai_active)
             except Exception:
                 logger.exception("SafetyMonitor.set_ai_active failed")
+        if self._audio is not None:
+            set_busy = getattr(self._audio, "set_agent_busy", None)
+            if callable(set_busy):
+                try:
+                    busy = new_state in (
+                        EngineState.FAST_STREAMING,
+                        EngineState.EXECUTING,
+                        EngineState.BURST_CAPTURING,
+                    )
+                    set_busy(busy)
+                except Exception:
+                    logger.debug("Audio.set_agent_busy failed", exc_info=True)
         self._bus.publish(StateChangedEvent(state=new_state, detail=detail, epoch_id=self._current_epoch))
 
     def _record_recent_click(self, x_norm: int, y_norm: int, label: str = "") -> None:
@@ -747,6 +881,105 @@ class OrchestratorEngine:
             lines.append("[GOAL_CHECK: " + " | ".join(parts) + "]")
         return "\n" + "\n".join(lines) if lines else ""
 
+    def _context_mode_snapshot(self) -> tuple[str, int]:
+        pruned = int(getattr(self._fast_ctx, "prune_count", 0) or 0)
+        mode = f"已裁剪({pruned}轮防锚定)" if pruned > 0 else "KV保缓存"
+        return mode, pruned
+
+    def _emit_debug_event(
+        self,
+        *,
+        epoch_id: int,
+        step_id: int,
+        kind: str = "tool",
+        tool_name: str = "",
+        params_summary: str = "",
+        trigger_reason: str = "",
+        physical_pos: tuple[int, int] | None = None,
+        diff_mad: float | None = None,
+        duration_ms: float = 0.0,
+        ok: bool = True,
+        error: str = "",
+        preview_image_path: str | None = None,
+    ) -> None:
+        ctx_mode, pruned_cnt = self._context_mode_snapshot()
+        cur_norm = self._last_captured_frame.cursor_norm if self._last_captured_frame is not None else None
+        cur_shape = self._last_captured_frame.cursor_shape if self._last_captured_frame is not None else ""
+        self._bus.publish(
+            DebugToolEvent(
+                epoch_id=epoch_id,
+                step_id=step_id,
+                kind=kind,  # type: ignore[arg-type]
+                tool_name=tool_name,
+                params_summary=params_summary,
+                trigger_reason=trigger_reason or self._last_step_trigger_reason,
+                real_cursor_norm=cur_norm,
+                real_cursor_shape=cur_shape,
+                physical_pos=physical_pos,
+                diff_mad=diff_mad,
+                duration_ms=round(duration_ms, 2),
+                ok=ok,
+                error=error,
+                context_mode=ctx_mode,
+                pruned_count=pruned_cnt,
+                preview_image_path=preview_image_path or self._last_preview_image_path,
+            )
+        )
+
+    def _is_tts_self_echo(self, asr_text: str) -> bool:
+        """Return True if `asr_text` matches currently/recently spoken TTS audio (speaker echo)."""
+        candidates: list[str] = []
+        tts_getter = getattr(self._tts, "get_recent_spoken_texts", None)
+        if callable(tts_getter):
+            try:
+                candidates.extend(tts_getter(6.0))
+            except Exception:
+                pass
+        now = time.monotonic()
+        for ts, txt in reversed(self._recent_tts_echo_cache):
+            if (now - ts) <= 6.0 and txt not in candidates:
+                candidates.append(txt)
+        return _is_text_self_echo(asr_text, candidates)
+
+    def _format_real_cursor_block(self) -> str:
+        frame = self._last_captured_frame
+        if frame is None or frame.cursor_norm is None:
+            return ""
+        nx, ny = frame.cursor_norm
+        parts = [f"norm=({nx},{ny})"]
+        if frame.cursor_phys is not None:
+            parts.append(f"phys=({frame.cursor_phys[0]},{frame.cursor_phys[1]})")
+        if frame.cursor_shape and frame.cursor_shape != "UNKNOWN":
+            parts.append(f"shape={frame.cursor_shape}")
+        if self._last_clicked_norm is not None:
+            parts.append(f"last_click=({self._last_clicked_norm[0]},{self._last_clicked_norm[1]})")
+        return "[REAL_CURSOR: " + " ".join(parts) + "]"
+
+    def _prune_fast_context_on_drift(self, *, epoch_id: int, step_id: int, reason: str) -> int:
+        prune_fn = getattr(self._fast_ctx, "prune_failed_turns", None)
+        if not callable(prune_fn):
+            return 0
+        removed = int(prune_fn(epoch_id=epoch_id))
+        if removed > 0:
+            self._record_and_emit(
+                TraceEvent.create(
+                    epoch_id=epoch_id,
+                    step_id=step_id,
+                    kind="supervisor_sync",
+                    summary=f"上下文手术式裁剪 {removed} 轮失败历史 ({reason})",
+                    payload={"context_pruned": removed, "reason": reason},
+                )
+            )
+            self._emit_debug_event(
+                epoch_id=epoch_id,
+                step_id=step_id,
+                kind="context_prune",
+                tool_name="prune_failed_turns",
+                params_summary=f"裁剪 {removed} 轮失败点击历史，破除自锚定",
+                trigger_reason=reason,
+            )
+        return removed
+
     def _begin_new_epoch(self, *, reason: str) -> tuple[int, asyncio.Event]:
         self._ensure_loop()
         self.stop_tts()
@@ -758,6 +991,7 @@ class OrchestratorEngine:
         self._cancel_current_work_on_loop(clear_notes=True)
         self._release_stuck_inputs()
         self._paused = False
+        self._barge_in_brake_active = False
         self._paused_resume_info = None
         self._abort_flag.clear()
         self._current_epoch += 1
@@ -775,6 +1009,14 @@ class OrchestratorEngine:
         self._last_batch_had_risk = False
         self._last_step_no_screen_change = False
         self._last_step_had_failure = False
+        self._last_clicked_norm = None
+        self._consecutive_missed_clicks = 0
+        self._pending_judge_directive = ""
+        self._epoch_awaiting_user.discard(epoch_id)
+        self._last_step_trigger_reason = "用户语音指令" if reason == "voice_final" else "用户文本指令"
+        clear_fc = getattr(self._fast_ctx, "clear_failed_coords", None)
+        if callable(clear_fc):
+            clear_fc()
         self._record_and_emit(
             TraceEvent.create(
                 epoch_id=epoch_id,
@@ -854,7 +1096,7 @@ class OrchestratorEngine:
                 self._safety.stop()
             except Exception:
                 logger.exception("SafetyMonitor stop failed")
-        for task in list(self._active_asr_tasks) + list(self._verifier_tasks):
+        for task in list(self._active_asr_tasks) + list(self._verifier_tasks) + list(self._judge_tasks):
             if not task.done():
                 task.cancel()
         self._set_state(EngineState.IDLE, "已退出流式模式")
@@ -862,6 +1104,12 @@ class OrchestratorEngine:
     def _sync_audio_capture_state(self) -> None:
         if self._audio is None:
             return
+        set_barge = getattr(self._audio, "set_barge_in_passthrough", None)
+        if callable(set_barge):
+            try:
+                set_barge(bool(self._config.audio.enable_voice_barge_in))
+            except Exception:
+                logger.debug("Audio.set_barge_in_passthrough failed", exc_info=True)
         if self._streaming_active and self._input_mode is InputMode.VOICE:
             try:
                 started = self._audio.start(
@@ -930,17 +1178,22 @@ class OrchestratorEngine:
         self._run_on_loop(self._spawn_final_voice_turn, pcm16_bytes, duration_s)
 
     def _spawn_interim_asr(self, pcm16_bytes: bytes, duration_s: float | None) -> None:
-        if (
-            not self._streaming_active
-            or self._paused
-            or not self._config.audio.enable_interim_asr
-            or self._asr is None
-            or not pcm16_bytes
-        ):
+        if not self._streaming_active or self._asr is None or not pcm16_bytes:
             return
-        if self._state in (EngineState.AWAITING_CONFIRM, EngineState.EXECUTING):
-            return
-        task = asyncio.create_task(self._handle_interim_audio(pcm16_bytes, duration_s))
+        agent_busy = self._state in (
+            EngineState.FAST_STREAMING,
+            EngineState.EXECUTING,
+            EngineState.BURST_CAPTURING,
+        )
+        allow_barge_probe = bool(self._config.audio.enable_voice_barge_in) and agent_busy
+        if not allow_barge_probe:
+            if self._paused or not self._config.audio.enable_interim_asr:
+                return
+            if self._state in (EngineState.AWAITING_CONFIRM, EngineState.EXECUTING):
+                return
+        task = asyncio.create_task(
+            self._handle_interim_audio(pcm16_bytes, duration_s, is_barge_probe=allow_barge_probe)
+        )
         self._active_asr_tasks.add(task)
         task.add_done_callback(self._active_asr_tasks.discard)
 
@@ -951,7 +1204,13 @@ class OrchestratorEngine:
         self._active_asr_tasks.add(task)
         task.add_done_callback(self._active_asr_tasks.discard)
 
-    async def _handle_interim_audio(self, pcm16_bytes: bytes, duration_s: float | None) -> None:
+    async def _handle_interim_audio(
+        self,
+        pcm16_bytes: bytes,
+        duration_s: float | None,
+        *,
+        is_barge_probe: bool = False,
+    ) -> None:
         if self._asr is None:
             return
         try:
@@ -969,7 +1228,36 @@ class OrchestratorEngine:
         cleaned = res.text.strip()
         if not cleaned or _PUNCT_ONLY_RE.match(cleaned):
             return
-        # Interim transcript ONLY updates live subtitle — NEVER executes desktop mutations!
+        if self._is_tts_self_echo(cleaned):
+            return
+        # Interim transcript NEVER executes desktop mutations — but when Agent is actively working
+        # and voice barge-in detects non-empty non-echo user speech, immediately soft-brake!
+        if (
+            is_barge_probe
+            and self._config.audio.enable_voice_barge_in
+            and not self._barge_in_brake_active
+            and self._state in (EngineState.FAST_STREAMING, EngineState.EXECUTING, EngineState.BURST_CAPTURING)
+        ):
+            self._barge_in_brake_active = True
+            self._abort_flag.set()
+            self._release_stuck_inputs()
+            self.stop_tts()
+            self._pause_on_loop("检测到语音打断，已暂停动作等待您说完")
+            self._bus.publish(
+                WarningBannerEvent(
+                    message=f"检测到语音打断「{_compact_str(cleaned, 18)}」，已暂停动作并继续聆听…",
+                    severity="info",
+                )
+            )
+            self._emit_debug_event(
+                epoch_id=self._current_epoch,
+                step_id=self._epoch_step_counter.get(self._current_epoch, 0),
+                kind="barge_in",
+                tool_name="voice_barge_in_brake",
+                params_summary=_compact_str(cleaned, 32),
+                trigger_reason="执行期语音即时刹车",
+                duration_ms=res.rtt_ms,
+            )
         self._bus.publish(
             TranscriptEvent(
                 text=cleaned,
@@ -985,7 +1273,10 @@ class OrchestratorEngine:
                 kind="user_voice_interim",
                 summary=cleaned,
                 latency_ms=res.rtt_ms,
-                payload={"duration_s": duration_s or (res.audio_duration_ms / 1000.0)},
+                payload={
+                    "duration_s": duration_s or (res.audio_duration_ms / 1000.0),
+                    "barge_in_probe": is_barge_probe,
+                },
             )
         )
 
@@ -1134,6 +1425,51 @@ class OrchestratorEngine:
                 self._set_state(EngineState.IDLE)
             return self._current_epoch
 
+        # Filter speaker self-echo when always-on voice barge-in hears AI's own TTS playback
+        if self._is_tts_self_echo(cleaned):
+            self._record_and_emit(
+                TraceEvent.create(
+                    epoch_id=self._current_epoch,
+                    step_id=0,
+                    kind="asr_call",
+                    summary=f"(已过滤 TTS 自回声: {_compact_str(cleaned, 24)})",
+                    latency_ms=asr_res.rtt_ms,
+                    payload={"ignored_self_echo": True, "text": cleaned},
+                )
+            )
+            if was_idle_or_listening and self._state is EngineState.TRANSCRIBING:
+                self._set_state(EngineState.IDLE)
+            return self._current_epoch
+
+        # Direct verbal stop/pause command during active work stops immediately without LLM round-trip
+        if _is_voice_stop_command(cleaned) and (
+            self._barge_in_brake_active
+            or self._state in (EngineState.FAST_STREAMING, EngineState.EXECUTING, EngineState.BURST_CAPTURING)
+        ):
+            self._barge_in_brake_active = False
+            self._bus.publish(
+                TranscriptEvent(text=cleaned, is_final=True, epoch_id=self._current_epoch, rtt_ms=asr_res.rtt_ms)
+            )
+            self._pause_on_loop("已响应语音停止指令")
+            self._emit_debug_event(
+                epoch_id=self._current_epoch,
+                step_id=self._epoch_step_counter.get(self._current_epoch, 0),
+                kind="barge_in",
+                tool_name="voice_stop",
+                params_summary=cleaned,
+                trigger_reason="语音指令直接刹车",
+                duration_ms=asr_res.rtt_ms,
+            )
+            self._schedule_tts(
+                "好的，已停下来，请说下一步",
+                epoch_id=self._current_epoch,
+                step_id=0,
+                priority="fast",
+                cancel_current=True,
+                record_for_context=True,
+            )
+            return self._current_epoch
+
         return self._promote_voice_transcript(
             cleaned=cleaned,
             asr_res=asr_res,
@@ -1149,8 +1485,38 @@ class OrchestratorEngine:
         cap_tuple: tuple[EncodedImage, CapturedFrame],
         duration_s: float | None,
     ) -> int:
-        """Promote verified non-empty ASR text into a new epoch (preempting prior work & TTS)."""
+        """Promote verified non-empty ASR text into a new epoch (with short-window utterance merge)."""
+        merged_from_epoch: int | None = None
+        merge_win_s = max(0.0, float(getattr(self._config.audio, "utterance_merge_window_ms", 2400)) / 1000.0)
+        now_mono = time.monotonic()
+        if (
+            merge_win_s > 0.0
+            and self._last_voice_epoch_meta is not None
+            and not _is_voice_stop_command(cleaned)
+        ):
+            prev_ep, prev_ts, prev_txt, prev_acted = self._last_voice_epoch_meta
+            if (
+                prev_ep == self._current_epoch
+                and not prev_acted
+                and (now_mono - prev_ts) <= merge_win_s
+                and prev_txt
+                and prev_txt != cleaned
+            ):
+                cleaned = f"{prev_txt}，{cleaned}"
+                merged_from_epoch = prev_ep
+
         epoch_id, cancel_event = self._begin_new_epoch(reason="voice_final")
+        self._last_voice_epoch_meta = (epoch_id, now_mono, cleaned, False)
+        if merged_from_epoch is not None:
+            self._emit_debug_event(
+                epoch_id=epoch_id,
+                step_id=0,
+                kind="barge_in",
+                tool_name="utterance_merge",
+                params_summary=_compact_str(cleaned, 36),
+                trigger_reason=f"合并 E{merged_from_epoch} 续说片段",
+                duration_ms=asr_res.rtt_ms,
+            )
         self._record_and_emit(
             TraceEvent.create(
                 epoch_id=epoch_id,
@@ -1164,6 +1530,7 @@ class OrchestratorEngine:
                     "request_id": asr_res.request_id,
                     "error": asr_res.error,
                     "parallel_precapture_ms": round(cap_tuple[0].capture_ms + cap_tuple[0].encode_ms, 2),
+                    "merged_from_epoch": merged_from_epoch,
                 },
             )
         )
@@ -1353,7 +1720,69 @@ class OrchestratorEngine:
                     )
                 )
 
-                # 2. Build append-only Fast-Track user turn (+ Goal Ledger, Windows context, Supervisor notes & [SPOKEN_TO_USER])
+                self._last_preview_image_path = primary_path
+                # On missed clicks / stuck loops, build HD Zoom Calibration Grid crop around real cursor
+                calibration_img: EncodedImage | None = bundle.calibration_crop
+                needs_calibration = (
+                    step_id > 1
+                    and (
+                        self._last_step_no_screen_change
+                        or self._stuck_loop_triggered
+                        or self._consecutive_missed_clicks >= 1
+                    )
+                )
+                if needs_calibration and calibration_img is None and self._last_captured_frame is not None:
+                    crop_builder = getattr(self._vision, "build_calibration_crop", None)
+                    if callable(crop_builder):
+                        try:
+                            calib_path = frames_dir / f"e{epoch_id}_s{step_id}_calib.jpg"
+                            anchor = self._last_captured_frame.cursor_norm or self._last_clicked_norm
+                            calibration_img = await asyncio.to_thread(
+                                crop_builder,
+                                self._last_captured_frame,
+                                anchor_norm=anchor,
+                                click_norm=self._last_clicked_norm,
+                                save_path=calib_path,
+                            )
+                            if calibration_img is not None and calibration_img.saved_path:
+                                self._last_preview_image_path = calibration_img.saved_path
+                                self._emit_debug_event(
+                                    epoch_id=epoch_id,
+                                    step_id=step_id,
+                                    kind="calibration",
+                                    tool_name="zoom_calibration_grid",
+                                    params_summary=f"anchor={anchor} -> {calibration_img.width}x{calibration_img.height}",
+                                    trigger_reason="点偏/无变化触发标尺放大校准图",
+                                    diff_mad=round(bundle.diff_mad, 2),
+                                    duration_ms=calibration_img.encode_ms,
+                                    preview_image_path=calibration_img.saved_path,
+                                )
+                        except Exception:
+                            logger.debug("build_calibration_crop skipped", exc_info=True)
+
+                # Surgical poison pruning: intentionally break KV cache when consecutive clicks miss or loop
+                if self._consecutive_missed_clicks >= 2 or self._stuck_loop_triggered:
+                    self._prune_fast_context_on_drift(
+                        epoch_id=epoch_id,
+                        step_id=step_id,
+                        reason="连续点偏/循环自动裁剪防锚定",
+                    )
+
+                # Determine human-readable trigger reason for the live Debug Panel
+                if step_id == 1:
+                    self._last_step_trigger_reason = "新指令首步"
+                elif self._pending_judge_directive:
+                    self._last_step_trigger_reason = "Judge标尺校准"
+                elif self._stuck_loop_triggered:
+                    self._last_step_trigger_reason = "死循环打破重试"
+                elif self._has_pending_correction():
+                    self._last_step_trigger_reason = "Verifier实时纠偏"
+                elif self._last_step_no_screen_change:
+                    self._last_step_trigger_reason = f"无画面变化重试(MAD={bundle.diff_mad:.2f})"
+                else:
+                    self._last_step_trigger_reason = f"连续推进(MAD={bundle.diff_mad:.2f})"
+
+                # 2. Build modular Fast-Track user turn (+ Goal Ledger, Real Cursor, Blacklist, Judge Directive)
                 supervisor_note = self._drain_supervisor_notes()
                 spoken_context = self._drain_spoken_context()
                 win_ctx = await asyncio.to_thread(self._format_windows_context)
@@ -1362,6 +1791,17 @@ class OrchestratorEngine:
                     step_id=step_id,
                     intent_text=intent_text,
                 )
+                extra_blocks: list[str] = []
+                real_cur_blk = self._format_real_cursor_block()
+                if real_cur_blk:
+                    extra_blocks.append(real_cur_blk)
+                failed_coords_blk = str(getattr(self._fast_ctx, "failed_coords_summary", "") or "")
+                if failed_coords_blk:
+                    extra_blocks.append(failed_coords_blk)
+                if self._pending_judge_directive:
+                    extra_blocks.append(self._pending_judge_directive)
+                    self._pending_judge_directive = ""
+
                 if step_id == 1:
                     user_text = f"用户指令: {intent_text}{goal_ctx}{win_ctx}"
                 else:
@@ -1377,6 +1817,10 @@ class OrchestratorEngine:
                     primary_image=primary_img,
                     supervisor_note=supervisor_note,
                     spoken_to_user=spoken_context,
+                    calibration_image=calibration_img,
+                    epoch_id=epoch_id,
+                    step_id=step_id,
+                    extra_blocks=extra_blocks,
                 )
 
                 # Emit immediate distilled thinking start snapshot for Glass HUD
@@ -1388,6 +1832,37 @@ class OrchestratorEngine:
                     ),
                     record_trace=False,
                 )
+
+                # 2.5 Concurrent Stateless Fast Precision Judge (~400-800ms) on drift / missed click
+                judge_fn = getattr(self._llm, "call_precision_judge", None)
+                should_judge = (
+                    bool(getattr(self._config.model, "enable_precision_judge", True))
+                    and callable(judge_fn)
+                    and step_id > 1
+                    and (
+                        self._last_step_no_screen_change
+                        or self._last_step_had_failure
+                        or self._stuck_loop_triggered
+                        or self._consecutive_missed_clicks >= 1
+                    )
+                )
+                if should_judge:
+                    j_task = asyncio.create_task(
+                        self._run_precision_judge(
+                            epoch_id=epoch_id,
+                            step_id=step_id,
+                            intent_text=intent_text,
+                            last_exec_summary=last_exec_summary,
+                            primary_img=primary_img,
+                            calibration_img=calibration_img,
+                            real_cursor_block=real_cur_blk,
+                            failed_coords_block=failed_coords_blk,
+                            win_ctx=win_ctx,
+                            cancel_event=cancel_event,
+                        )
+                    )
+                    self._judge_tasks.add(j_task)
+                    j_task.add_done_callback(self._judge_tasks.discard)
 
                 # 3. Selective Parallel Background Verifier on separate `verifier_ctx`:
                 # Runs on step 1, every `verifier_every_k_steps`, plus on no-screen-change / failure / risk / stuck loop!
@@ -1414,6 +1889,10 @@ class OrchestratorEngine:
                         bundle=bundle,
                         primary_image=primary_img,
                         spoken_to_user=spoken_context,
+                        calibration_image=calibration_img,
+                        epoch_id=epoch_id,
+                        step_id=step_id,
+                        extra_blocks=extra_blocks,
                     )
                     v_messages = self._verifier_ctx.build_messages()
                     v_task = asyncio.create_task(
@@ -1551,15 +2030,24 @@ class OrchestratorEngine:
                 else:
                     self._consecutive_empty_turns = 0
 
-                # If Verifier issued `correct` mid-step, force fresh live screenshot & continue even if done=True!
+                # CRITICAL: `ask_user` MUST immediately stop and wait for the user — never allow
+                # a concurrent/late Verifier `correct` from an earlier step to resume blind clicking!
+                if asked_user:
+                    self._epoch_awaiting_user.add(epoch_id)
+                    self._pending_supervisor_notes.clear()
+                    self._pending_judge_directive = ""
+                    self._record_goal_outcome(epoch_id, "待用户澄清", fast_resp.say or "等待用户回复")
+                    self._set_state(EngineState.IDLE, fast_resp.say or "等待您的确认")
+                    return
+
+                # If Verifier/Judge issued `correct` mid-step, force fresh live screenshot & continue even if done=True!
                 if step_interrupt.is_set() or self._has_pending_correction():
                     next_primary_img = None
                     next_bundle = None
                     continue
 
-                if fast_resp.done or explicit_done or asked_user:
-                    goal_status = "待用户澄清" if asked_user else "已完成"
-                    self._record_goal_outcome(epoch_id, goal_status, fast_resp.say or "任务完成")
+                if fast_resp.done or explicit_done:
+                    self._record_goal_outcome(epoch_id, "已完成", fast_resp.say or "任务完成")
                     self._set_state(EngineState.IDLE, fast_resp.say or "任务完成")
                     return
 
@@ -1604,13 +2092,19 @@ class OrchestratorEngine:
                 )
                 if step_had_trigger and burst_bundle.diff_mad < 1.0:
                     self._last_step_no_screen_change = True
+                    self._consecutive_missed_clicks += 1
+                    mark_failed = getattr(self._fast_ctx, "mark_last_turn_failed", None)
+                    if callable(mark_failed):
+                        mark_failed(clicked_xy=self._last_clicked_norm)
                     self._pending_supervisor_notes.append(
                         f"[NO_SCREEN_CHANGE_AFTER_CLICK: 刚刚操作后画面几乎无变化"
                         f"(diff_mad={burst_bundle.diff_mad:.2f})，可能未点中目标或窗口未激活；"
-                        "请检查上次红点标记，立即微调坐标重试，不要插入长wait！]"
+                        "请检查标尺刻度与局部放大校准图，不要重复原坐标，不要插入长wait！]"
                     )
                 else:
                     self._last_step_no_screen_change = False
+                    if step_had_trigger and burst_bundle.diff_mad >= 1.5:
+                        self._consecutive_missed_clicks = 0
                 next_bundle = burst_bundle
 
             # Max steps per epoch reached cleanly
@@ -1822,12 +2316,16 @@ class OrchestratorEngine:
                 executed_results.append(res)
                 if not act.is_annotation and not act.is_control:
                     had_real_action = True
+                    if self._last_voice_epoch_meta is not None and self._last_voice_epoch_meta[0] == epoch_id:
+                        ep_m, ts_m, txt_m, _acted = self._last_voice_epoch_meta
+                        self._last_voice_epoch_meta = (ep_m, ts_m, txt_m, True)
                     if act.op != "wait":
                         prev_hotkey_was_ctrl_a = bool(_is_ctrl_a_hotkey(act) and res.ok)
 
                 if act.op in ("click", "double_click", "drag") and "x" in act.params and "y" in act.params:
                     x_n = int(act.params["x"])
                     y_n = int(act.params["y"])
+                    self._last_clicked_norm = (x_n, y_n)
                     step_click_markers.append(
                         ClickMarker(
                             index=len(step_click_markers) + 1,
@@ -1845,6 +2343,19 @@ class OrchestratorEngine:
                         action=act,
                         result=res,
                     )
+                )
+                self._emit_debug_event(
+                    epoch_id=epoch_id,
+                    step_id=step_id,
+                    kind="tool",
+                    tool_name=act.op,
+                    params_summary=_format_action_params_summary(act),
+                    trigger_reason=self._last_step_trigger_reason,
+                    physical_pos=res.physical_pos,
+                    diff_mad=round(self._last_diff_mad, 2) if self._last_diff_mad < 900 else None,
+                    duration_ms=res.duration_ms,
+                    ok=res.ok,
+                    error=res.error,
                 )
                 self._record_and_emit(
                     TraceEvent.create(
@@ -1941,6 +2452,138 @@ class OrchestratorEngine:
             asked_user,
             rejected_by_safety,
         )
+
+    # ------------------------------------------------------------------
+    # Concurrent Fast Precision Judge (Stateless No-Think Grounding Critic)
+    # ------------------------------------------------------------------
+
+    async def _run_precision_judge(
+        self,
+        *,
+        epoch_id: int,
+        step_id: int,
+        intent_text: str,
+        last_exec_summary: str,
+        primary_img: EncodedImage,
+        calibration_img: EncodedImage | None,
+        real_cursor_block: str,
+        failed_coords_block: str,
+        win_ctx: str,
+        cancel_event: asyncio.Event,
+    ) -> None:
+        judge_fn = getattr(self._llm, "call_precision_judge", None)
+        if not callable(judge_fn):
+            return
+
+        content_blocks: list[dict[str, Any]] = [
+            {"type": "image_url", "image_url": {"url": primary_img.to_data_url()}},
+        ]
+        if calibration_img is not None:
+            content_blocks.append(
+                {"type": "image_url", "image_url": {"url": calibration_img.to_data_url()}}
+            )
+        prompt_lines = [
+            f"用户目标: {intent_text}",
+            f"当前步骤: E{epoch_id}.S{step_id} | 上步执行: {last_exec_summary}",
+        ]
+        if real_cursor_block:
+            prompt_lines.append(real_cursor_block)
+        if failed_coords_block:
+            prompt_lines.append(failed_coords_block)
+        if win_ctx:
+            prompt_lines.append(win_ctx.strip())
+        if calibration_img is not None:
+            prompt_lines.append(
+                "图1为带边缘[0..1000]标尺的全屏截图；图2为以真实鼠标为中心的局部高清网格校准图，请直接从网格刻度读出目标中心精确[0..1000]坐标。"
+            )
+        content_blocks.append({"type": "text", "text": "\n".join(prompt_lines)})
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": PRECISION_JUDGE_SYSTEM_PROMPT},
+            {"role": "user", "content": content_blocks},
+        ]
+
+        try:
+            j_verdict: PrecisionJudgeVerdict = await judge_fn(
+                messages,
+                epoch_id=epoch_id,
+                step_id=step_id,
+                cancel_event=cancel_event,
+            )
+        except asyncio.CancelledError:
+            return
+        except Exception as exc:
+            logger.debug("Precision Judge error (epoch=%d step=%d): %s", epoch_id, step_id, exc)
+            return
+
+        if (
+            epoch_id != self._current_epoch
+            or cancel_event.is_set()
+            or epoch_id in self._epoch_awaiting_user
+        ):
+            return
+
+        self._record_and_emit(
+            TraceEvent.create(
+                epoch_id=epoch_id,
+                step_id=step_id,
+                kind="precision_judge_call",
+                summary=(
+                    f"Judge: {j_verdict.verdict}"
+                    + (
+                        f" -> ({j_verdict.calibrated_x},{j_verdict.calibrated_y})"
+                        if j_verdict.calibrated_x is not None and j_verdict.calibrated_y is not None
+                        else ""
+                    )
+                ),
+                latency_ms=j_verdict.total_ms,
+                usage=j_verdict.usage,
+                payload=j_verdict.to_dict(),
+            )
+        )
+
+        coord_txt = (
+            f"({j_verdict.calibrated_x},{j_verdict.calibrated_y})"
+            if j_verdict.calibrated_x is not None and j_verdict.calibrated_y is not None
+            else "none"
+        )
+        self._emit_debug_event(
+            epoch_id=epoch_id,
+            step_id=step_id,
+            kind="judge",
+            tool_name=f"judge:{j_verdict.verdict}",
+            params_summary=f"cal={coord_txt} prune={j_verdict.prune_failed_turns} {j_verdict.target_desc}",
+            trigger_reason=j_verdict.reason or "并发快速精确裁决",
+            duration_ms=j_verdict.total_ms,
+            preview_image_path=calibration_img.saved_path if calibration_img is not None else None,
+        )
+
+        if j_verdict.verdict in ("missed_click", "wrong_target"):
+            if j_verdict.prune_failed_turns:
+                self._prune_fast_context_on_drift(
+                    epoch_id=epoch_id,
+                    step_id=step_id,
+                    reason=f"Judge判定{j_verdict.verdict}触发裁剪",
+                )
+            if j_verdict.calibrated_x is not None and j_verdict.calibrated_y is not None:
+                self._pending_judge_directive = (
+                    f"[JUDGE_CALIBRATED_TARGET: x={j_verdict.calibrated_x}, y={j_verdict.calibrated_y} | "
+                    f"target=\"{j_verdict.target_desc}\" | reason=\"{j_verdict.reason}\" — "
+                    "请直接使用该标尺校准坐标点击目标！]"
+                )
+                # Drop older conflicting text-only Verifier corrections so Fast-Track obeys the calibrated coordinate
+                self._pending_supervisor_notes = [
+                    n for n in self._pending_supervisor_notes if not n.startswith("[SUPERVISOR_CORRECTION:")
+                ]
+        elif j_verdict.verdict == "goal_done":
+            self._pending_judge_directive = (
+                f"[JUDGE_CALIBRATED_TARGET: status=goal_done | reason=\"{j_verdict.reason}\" — "
+                "目标在屏幕上已可见完成，请勿再点击，直接回复 done=true！]"
+            )
+        elif j_verdict.verdict == "need_user":
+            self._pending_judge_directive = (
+                f"[JUDGE_CALIBRATED_TARGET: status=need_user | reason=\"{j_verdict.reason}\" — "
+                "目标不明确或不在当前视野，请停止盲点并立即调用 ask_user 向用户确认！]"
+            )
 
     # ------------------------------------------------------------------
     # Background Verifier Execution & Synchronization
@@ -2147,10 +2790,12 @@ class OrchestratorEngine:
                     record_for_context=True,
                 )
             # If Fast-Track prematurely stopped with done=True, immediately spawn a recovery turn on fresh screen!
+            # NEVER resurrect an epoch that explicitly stopped via `ask_user` to wait for the user!
             loop_finished = self._active_epoch_task is None or self._active_epoch_task.done()
             next_step = self._epoch_step_counter.get(epoch_id, step_id) + 1
             if (
                 loop_finished
+                and epoch_id not in self._epoch_awaiting_user
                 and not self._paused
                 and not self._abort_flag.is_set()
                 and self._within_step_limit(next_step)
@@ -2454,6 +3099,13 @@ class OrchestratorEngine:
         self._last_applied_verifier_step.clear()
         self._consecutive_empty_turns = 0
         self._stuck_loop_triggered = False
+        self._last_clicked_norm = None
+        self._consecutive_missed_clicks = 0
+        self._pending_judge_directive = ""
+        self._epoch_awaiting_user.clear()
+        self._recent_tts_echo_cache.clear()
+        self._last_voice_epoch_meta = None
+        self._barge_in_brake_active = False
         self._set_state(EngineState.IDLE, "已重置上下文")
 
     # ------------------------------------------------------------------
@@ -2581,6 +3233,7 @@ class OrchestratorEngine:
             if self._active_epoch_task is not None and not self._active_epoch_task.done():
                 pending.append(self._active_epoch_task)
             pending.extend(t for t in self._verifier_tasks if not t.done())
+            pending.extend(t for t in self._judge_tasks if not t.done())
             pending.extend(t for t in self._active_asr_tasks if not t.done())
             pending.extend(t for t in self._tts_tasks if not t.done())
             if not pending:

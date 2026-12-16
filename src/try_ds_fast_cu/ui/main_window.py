@@ -75,6 +75,7 @@ from ..core.runtime_paths import (
     resolve_writable_base_dir,
 )
 from .bridge import AsyncEngineThread, QtEventBridge, is_offscreen_platform
+from .debug_panel import DebugMiniPanel
 from .dwm_glass import apply_dwm_glass, hex_to_rgb
 from .floating_bar import FloatingTopBar
 from .icon import create_app_icon, render_app_pixmap
@@ -253,6 +254,7 @@ class MainWindow(QMainWindow):
         theme_manager: ThemeManager | None = None,
         floating_bar: FloatingTopBar | None = None,
         thinking_hud: ThinkingGlassHud | None = None,
+        debug_panel: DebugMiniPanel | None = None,
         overlay: AnnotationOverlay | None = None,
         trace_inspector: TraceInspectorWindow | None = None,
         audio_devices_provider: Callable[[], list[dict[str, Any]]] | None = None,
@@ -302,6 +304,7 @@ class MainWindow(QMainWindow):
 
         self._floating_bar = floating_bar if floating_bar is not None else FloatingTopBar(self._config)
         self._thinking_hud = thinking_hud if thinking_hud is not None else ThinkingGlassHud(self._config)
+        self._debug_panel = debug_panel if debug_panel is not None else DebugMiniPanel(self._config)
         self._overlay = overlay if overlay is not None else AnnotationOverlay(self._config)
         self._trace_inspector = (
             trace_inspector if trace_inspector is not None else TraceInspectorWindow(self._config)
@@ -332,11 +335,12 @@ class MainWindow(QMainWindow):
         self._build_tray()
         self._wire_signals()
 
-        # Register all 5 UI surfaces on ThemeManager for synchronized live multi-theme switching
+        # Register all 6 UI surfaces on ThemeManager for synchronized live multi-theme switching
         for surface in (
             self,
             self._floating_bar,
             self._thinking_hud,
+            self._debug_panel,
             self._overlay,
             self._trace_inspector,
         ):
@@ -417,6 +421,10 @@ class MainWindow(QMainWindow):
     @property
     def thinking_hud(self) -> ThinkingGlassHud:
         return self._thinking_hud
+
+    @property
+    def debug_panel(self) -> DebugMiniPanel:
+        return self._debug_panel
 
     @property
     def overlay(self) -> AnnotationOverlay:
@@ -1010,6 +1018,15 @@ class MainWindow(QMainWindow):
             "每隔 N 步自动触发后台 Verifier 目标对齐与偏差校验（默认每 3 步）"
         )
         engine_form.addRow("后台校验间隔", self.verifier_every_k_spin)
+
+        self.enable_precision_judge_cb = self._make_toggle(
+            "启用并发快速精确裁决轨",
+            engine_card,
+        )
+        self.enable_precision_judge_cb.setToolTip(
+            "点偏或循环时并发触发 No-Think Precision Judge：自动生成标尺放大图、手术式裁剪失败上下文并校准精确坐标"
+        )
+        engine_form.addRow("点偏校准裁决", self.enable_precision_judge_cb)
         self.engine_advanced.body_layout.addLayout(engine_form)
         engine_card.body_layout.addWidget(self.engine_advanced)
         lay0.addWidget(engine_card)
@@ -1038,6 +1055,15 @@ class MainWindow(QMainWindow):
         )
         self.show_thinking_hud_cb.setToolTip("点击穿透 + 防截屏隐身，不会遮挡你的操作")
         ai_voice_card.body_layout.addWidget(self.show_thinking_hud_cb)
+
+        self.show_debug_panel_cb = self._make_toggle(
+            "开启实时调试小面板 (Debug Mode)",
+            ai_voice_card,
+        )
+        self.show_debug_panel_cb.setToolTip(
+            "流式模式下自动展开悬浮调试小窗：实时显示每次工具调用、参数/物理落点、触发机制与标尺校准预览（也可在悬浮条按 Alt+B 随时开关）"
+        )
+        ai_voice_card.body_layout.addWidget(self.show_debug_panel_cb)
 
         hud_tts_form = QFormLayout()
         hud_tts_form.setSpacing(10)
@@ -1149,8 +1175,13 @@ class MainWindow(QMainWindow):
         self.ptt_cb.setToolTip("关闭则使用全双工 VAD 自动断句")
         self.interim_asr_cb = self._make_toggle("实时字幕预览 (Interim ASR)", audio_card)
         self.interim_asr_cb.setToolTip("软停顿时即时显示临时识别结果")
+        self.voice_barge_in_cb = self._make_toggle("全双工随时语音打断 (含自回声过滤)", audio_card)
+        self.voice_barge_in_cb.setToolTip(
+            "Agent 执行或 TTS 播报期间也保持语音监听；检测到非空真实人声（自动过滤 AI 播报自回声）立即刹车并接管，支持短停顿自动合句"
+        )
         a_form.addRow("", self.ptt_cb)
         a_form.addRow("", self.interim_asr_cb)
+        a_form.addRow("", self.voice_barge_in_cb)
         audio_card.body_layout.addLayout(a_form)
         lay_mic.addWidget(audio_card)
         lay_mic.addStretch(1)
@@ -1322,6 +1353,7 @@ class MainWindow(QMainWindow):
         self.exclude_inspector_cb = self._make_toggle("Trace 检查器", safety_card)
         self.exclude_inspector_cb.setToolTip("隐身后可边运行边并排查看")
         self.exclude_thinking_hud_cb = self._make_toggle("AI 思考浮窗", safety_card)
+        self.exclude_debug_panel_cb = self._make_toggle("实时调试面板", safety_card)
         self.minimize_to_tray_cb = self._make_toggle("关闭窗口时最小化到托盘", safety_card)
         self.minimize_to_tray_cb.setToolTip("后台保持全局热键待命")
 
@@ -1339,6 +1371,7 @@ class MainWindow(QMainWindow):
             self.exclude_overlay_cb,
             self.exclude_inspector_cb,
             self.exclude_thinking_hud_cb,
+            self.exclude_debug_panel_cb,
         ):
             self.privacy_section.body_layout.addWidget(sw)
         safety_card.body_layout.addWidget(self.privacy_section)
@@ -1709,6 +1742,7 @@ class MainWindow(QMainWindow):
         b.thinking_updated.connect(self._floating_bar.update_thinking)
         b.tts_state_changed.connect(self._thinking_hud.update_tts_state)
         b.tts_state_changed.connect(self._floating_bar.update_tts_state)
+        b.debug_tool_received.connect(self._debug_panel.append_event)
 
         self._toggle_stream_shortcut = QShortcut(QKeySequence("Ctrl+Alt+S"), self)
         self._toggle_stream_shortcut.activated.connect(self.toggle_streaming_mode)
@@ -1723,12 +1757,16 @@ class MainWindow(QMainWindow):
         fb.trace_inspector_toggled.connect(self._on_trace_toggled)
         fb.tts_toggled.connect(self._on_floating_tts_toggled)
         fb.thinking_hud_toggled.connect(self._on_floating_hud_toggled)
+        fb.debug_panel_toggled.connect(self._on_floating_debug_toggled)
         fb.bottom_anchor_changed.connect(self._thinking_hud.set_top_anchor_y)
         fb.exit_streaming_clicked.connect(self.exit_streaming_mode)
         fb.confirm_decision.connect(self._on_confirm_decision)
 
         self._trace_inspector.closed.connect(
             lambda: self._floating_bar.set_trace_button_checked(False)
+        )
+        self._debug_panel.closed.connect(
+            lambda: self._floating_bar.set_debug_button_checked(False)
         )
         self.api_key_saved.connect(self._on_api_key_saved_ui)
 
@@ -1823,6 +1861,20 @@ class MainWindow(QMainWindow):
         self.show_thinking_hud_cb.blockSignals(False)
         self._thinking_hud.set_enabled(flag)
 
+    def _on_floating_debug_toggled(self, enabled: bool) -> None:
+        flag = bool(enabled)
+        self._config.ui.show_debug_panel = flag
+        self.show_debug_panel_cb.blockSignals(True)
+        self.show_debug_panel_cb.setChecked(flag)
+        self.show_debug_panel_cb.blockSignals(False)
+        self._debug_panel.set_exclude_from_capture(self._config.ui.exclude_debug_panel_from_capture)
+        if flag:
+            self._debug_panel.show()
+            if not is_offscreen_platform():
+                self._debug_panel.raise_()
+        else:
+            self._debug_panel.hide()
+
     def _sync_cta_button(self) -> None:
         self.launch_streaming_btn.setProperty("streaming", self._is_streaming_mode)
         self.launch_streaming_btn.setText("退出流式模式" if self._is_streaming_mode else "开启流式模式")
@@ -1846,6 +1898,7 @@ class MainWindow(QMainWindow):
         self._floating_bar.set_exclude_from_capture(self._config.ui.exclude_bar_from_capture)
         self._floating_bar.set_tts_enabled(self._config.tts.enabled)
         self._floating_bar.set_hud_enabled(self._config.ui.show_thinking_hud)
+        self._floating_bar.set_debug_button_checked(bool(self._config.ui.show_debug_panel))
         self._floating_bar.set_input_mode(self._config.ui.default_input_mode)
         self._floating_bar.position_top_center()
 
@@ -1853,6 +1906,12 @@ class MainWindow(QMainWindow):
         self._thinking_hud.set_exclude_from_capture(self._config.ui.exclude_thinking_hud_from_capture)
         self._thinking_hud.set_position(self._config.ui.thinking_hud_position)
         self._thinking_hud.set_enabled(self._config.ui.show_thinking_hud)
+        self._debug_panel.set_exclude_from_capture(self._config.ui.exclude_debug_panel_from_capture)
+        if self._config.ui.show_debug_panel:
+            self._debug_panel.position_default()
+            self._debug_panel.show()
+        else:
+            self._debug_panel.hide()
 
         self._overlay.show()
         self._floating_bar.show()
@@ -1875,6 +1934,7 @@ class MainWindow(QMainWindow):
         self._overlay.clear_all()
         self._overlay.hide()
         self._thinking_hud.clear_hud()
+        self._debug_panel.hide()
         self._floating_bar.hide_confirm_drawer()
         self._floating_bar.hide()
 
@@ -2152,12 +2212,14 @@ class MainWindow(QMainWindow):
         self.fast_model_edit.setText(cfg.model.fast_model)
         self.max_steps_spin.setValue(int(cfg.model.max_steps_per_epoch))
         self.verifier_every_k_spin.setValue(int(cfg.model.verifier_every_k_steps))
+        self.enable_precision_judge_cb.setChecked(bool(cfg.model.enable_precision_judge))
         eff_idx = self.verifier_effort_combo.findData(cfg.model.verifier_effort)
         if eff_idx >= 0:
             self.verifier_effort_combo.setCurrentIndex(eff_idx)
 
         # Thinking HUD & TTS
         self.show_thinking_hud_cb.setChecked(bool(cfg.ui.show_thinking_hud))
+        self.show_debug_panel_cb.setChecked(bool(cfg.ui.show_debug_panel))
         pos_idx = self.thinking_hud_pos_combo.findData(cfg.ui.thinking_hud_position)
         if pos_idx >= 0:
             self.thinking_hud_pos_combo.setCurrentIndex(pos_idx)
@@ -2200,6 +2262,7 @@ class MainWindow(QMainWindow):
         self.rms_threshold_spin.setValue(int(round(cfg.audio.rms_threshold)))
         self.ptt_cb.setChecked(bool(cfg.audio.push_to_talk))
         self.interim_asr_cb.setChecked(bool(cfg.audio.enable_interim_asr))
+        self.voice_barge_in_cb.setChecked(bool(cfg.audio.enable_voice_barge_in))
 
         # Safety & Privacy
         allow_all_risky = bool(cfg.safety.allow_all_risky_actions)
@@ -2221,6 +2284,7 @@ class MainWindow(QMainWindow):
         self.exclude_overlay_cb.setChecked(bool(cfg.ui.exclude_overlay_from_capture))
         self.exclude_inspector_cb.setChecked(bool(cfg.ui.exclude_inspector_from_capture))
         self.exclude_thinking_hud_cb.setChecked(bool(cfg.ui.exclude_thinking_hud_from_capture))
+        self.exclude_debug_panel_cb.setChecked(bool(cfg.ui.exclude_debug_panel_from_capture))
         self.minimize_to_tray_cb.setChecked(bool(cfg.ui.minimize_to_tray))
 
         self.dry_run_btn.blockSignals(True)
@@ -2245,6 +2309,7 @@ class MainWindow(QMainWindow):
         raw["model"]["fast_model"] = self.fast_model_edit.text().strip() or "deepseek-flash"
         raw["model"]["max_steps_per_epoch"] = int(self.max_steps_spin.value())
         raw["model"]["verifier_every_k_steps"] = int(self.verifier_every_k_spin.value())
+        raw["model"]["enable_precision_judge"] = bool(self.enable_precision_judge_cb.isChecked())
         raw["model"]["verifier_effort"] = self.verifier_effort_combo.currentData() or "low"
 
         raw["vision"]["collage_mode"] = (
@@ -2258,6 +2323,7 @@ class MainWindow(QMainWindow):
         raw["audio"]["rms_threshold"] = float(self.rms_threshold_spin.value())
         raw["audio"]["push_to_talk"] = bool(self.ptt_cb.isChecked())
         raw["audio"]["enable_interim_asr"] = bool(self.interim_asr_cb.isChecked())
+        raw["audio"]["enable_voice_barge_in"] = bool(self.voice_barge_in_cb.isChecked())
 
         raw["tts"]["enabled"] = bool(self.tts_enabled_cb.isChecked())
         raw["tts"]["provider"] = self.tts_provider_combo.currentData() or "auto"
@@ -2280,6 +2346,7 @@ class MainWindow(QMainWindow):
         raw["ui"]["theme_id"] = selected_theme.value
         raw["ui"]["enable_acrylic_blur"] = bool(self.enable_acrylic_cb.isChecked())
         raw["ui"]["show_thinking_hud"] = bool(self.show_thinking_hud_cb.isChecked())
+        raw["ui"]["show_debug_panel"] = bool(self.show_debug_panel_cb.isChecked())
         raw["ui"]["thinking_hud_position"] = self.thinking_hud_pos_combo.currentData() or "top_center"
         raw["ui"]["default_input_mode"] = (
             self.default_input_mode_combo.currentData() or InputMode.VOICE.value
@@ -2288,6 +2355,7 @@ class MainWindow(QMainWindow):
         raw["ui"]["exclude_overlay_from_capture"] = bool(self.exclude_overlay_cb.isChecked())
         raw["ui"]["exclude_inspector_from_capture"] = bool(self.exclude_inspector_cb.isChecked())
         raw["ui"]["exclude_thinking_hud_from_capture"] = bool(self.exclude_thinking_hud_cb.isChecked())
+        raw["ui"]["exclude_debug_panel_from_capture"] = bool(self.exclude_debug_panel_cb.isChecked())
         raw["ui"]["minimize_to_tray"] = bool(self.minimize_to_tray_cb.isChecked())
         return AppConfig.model_validate(raw)
 
@@ -2309,9 +2377,16 @@ class MainWindow(QMainWindow):
         self._floating_bar.set_exclude_from_capture(updated.ui.exclude_bar_from_capture)
         self._floating_bar.set_tts_enabled(updated.tts.enabled)
         self._floating_bar.set_hud_enabled(updated.ui.show_thinking_hud)
+        self._floating_bar.set_debug_button_checked(updated.ui.show_debug_panel)
         self._thinking_hud.set_enabled(updated.ui.show_thinking_hud)
         self._thinking_hud.set_position(updated.ui.thinking_hud_position)
         self._thinking_hud.set_exclude_from_capture(updated.ui.exclude_thinking_hud_from_capture)
+        self._debug_panel.set_exclude_from_capture(updated.ui.exclude_debug_panel_from_capture)
+        if self._is_streaming_mode:
+            if updated.ui.show_debug_panel:
+                self._debug_panel.show()
+            else:
+                self._debug_panel.hide()
         self._overlay.set_exclude_from_capture(updated.ui.exclude_overlay_from_capture)
         self._trace_inspector.set_exclude_from_capture(updated.ui.exclude_inspector_from_capture)
         self._refresh_status_chips()
@@ -2395,6 +2470,8 @@ class MainWindow(QMainWindow):
         self._overlay.close()
         self._thinking_hud.clear_hud()
         self._thinking_hud.close()
+        self._debug_panel.clear_events()
+        self._debug_panel.close()
         self._floating_bar.close()
         self._trace_inspector.close()
         if self._owns_bridge:

@@ -42,6 +42,7 @@ class ModelConfig(BaseModel):
     max_context_turns: int = Field(default=6, ge=2, le=100)
     max_steps_per_epoch: int = Field(default=50, ge=0, le=500)
     verifier_every_k_steps: int = Field(default=3, ge=1, le=20)
+    enable_precision_judge: bool = True
     request_timeout_s: float = Field(default=60.0, ge=5.0, le=300.0)
 
     @field_validator("fast_model", "verifier_model")
@@ -87,6 +88,8 @@ class AudioConfig(BaseModel):
     max_utterance_s: float = Field(default=15.0, ge=3.0, le=115.0)
     enable_interim_asr: bool = False
     push_to_talk: bool = False
+    enable_voice_barge_in: bool = True
+    utterance_merge_window_ms: int = Field(default=2400, ge=0, le=8000)
 
 
 class SafetyConfig(BaseModel):
@@ -140,12 +143,14 @@ class UiConfig(BaseModel):
     exclude_overlay_from_capture: bool = True
     exclude_inspector_from_capture: bool = True
     exclude_thinking_hud_from_capture: bool = True
+    exclude_debug_panel_from_capture: bool = True
     default_input_mode: InputMode = InputMode.VOICE
     overlay_fps: int = Field(default=25, ge=10, le=60)
     theme_id: ThemeId = ThemeId.IOS_LIGHT_GLASS
     theme: Literal["dark", "light"] = "light"
     enable_acrylic_blur: bool = True
     show_thinking_hud: bool = True
+    show_debug_panel: bool = False
     thinking_hud_position: ThinkingHudPosition = "top_center"
     minimize_to_tray: bool = True
     default_tab: str = "settings"

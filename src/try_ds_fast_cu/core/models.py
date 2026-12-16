@@ -74,6 +74,7 @@ TraceEventKind = Literal[
     "capture_collage",
     "fast_track_call",
     "action_exec",
+    "precision_judge_call",
     "medium_verify_call",
     "safety_gate",
     "supervisor_sync",
@@ -83,6 +84,7 @@ TraceEventKind = Literal[
     "error",
     "state_change",
 ]
+PrecisionJudgeStatus = Literal["on_track", "missed_click", "wrong_target", "goal_done", "need_user"]
 
 
 class EngineState(StrEnum):
@@ -167,6 +169,8 @@ class CapturedFrame:
     height: int
     cursor_norm: tuple[int, int] | None = None
     click_markers: tuple[ClickMarker, ...] = ()
+    cursor_phys: tuple[int, int] | None = None
+    cursor_shape: str = ""
 
 
 @dataclass(frozen=True)
@@ -224,6 +228,7 @@ class VisualTurnBundle:
     diff_mad: float = 0.0
     frames_sampled: int = 1
     frames_kept: int = 1
+    calibration_crop: EncodedImage | None = None
 
 
 @dataclass(frozen=True)
@@ -365,6 +370,37 @@ class FastTrackResponse:
     total_ms: float = 0.0
     usage: TokenUsage = field(default_factory=TokenUsage)
     raw_text: str = ""
+
+
+@dataclass(frozen=True)
+class PrecisionJudgeVerdict:
+    """Fast concurrent No-Think critic & ruler-calibrated grounding decision."""
+
+    epoch_id: int
+    step_id: int
+    verdict: PrecisionJudgeStatus = "on_track"
+    prune_failed_turns: bool = False
+    calibrated_x: int | None = None
+    calibrated_y: int | None = None
+    target_desc: str = ""
+    reason: str = ""
+    total_ms: float = 0.0
+    usage: TokenUsage = field(default_factory=TokenUsage)
+    raw_text: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "epoch_id": self.epoch_id,
+            "step_id": self.step_id,
+            "verdict": self.verdict,
+            "prune_failed_turns": self.prune_failed_turns,
+            "calibrated_x": self.calibrated_x,
+            "calibrated_y": self.calibrated_y,
+            "target_desc": self.target_desc,
+            "reason": self.reason,
+            "total_ms": round(self.total_ms, 2),
+            "usage": self.usage.to_dict(),
+        }
 
 
 @dataclass(frozen=True)

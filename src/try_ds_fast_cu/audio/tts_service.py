@@ -33,6 +33,7 @@ import threading
 import time
 import wave
 import weakref
+from collections import deque
 from collections.abc import Callable
 from typing import Any
 
@@ -694,6 +695,10 @@ class TtsService:
         self._active_stream_task: asyncio.Task[Any] | None = None
         self._active_loop: asyncio.AbstractEventLoop | None = None
         self._is_speaking: bool = False
+        self._current_spoken_text: str = ""
+        self._current_spoken_start_mono: float = 0.0
+        self._last_spoken_end_mono: float = 0.0
+        self._recent_spoken: deque[tuple[str, float, float]] = deque(maxlen=12)
 
     @property
     def config(self) -> TtsConfig:
@@ -703,6 +708,28 @@ class TtsService:
     def is_speaking(self) -> bool:
         with self._state_lock:
             return self._is_speaking
+
+    @property
+    def current_spoken_text(self) -> str:
+        with self._state_lock:
+            return self._current_spoken_text
+
+    @property
+    def last_spoken_end_mono(self) -> float:
+        with self._state_lock:
+            return self._last_spoken_end_mono
+
+    def get_recent_spoken_texts(self, window_s: float = 8.0) -> list[str]:
+        """Return currently spoken and recently finished TTS texts within `window_s` for self-echo filtering."""
+        now = time.monotonic()
+        out: list[str] = []
+        with self._state_lock:
+            if self._is_speaking and self._current_spoken_text:
+                out.append(self._current_spoken_text)
+            for txt, _start_t, end_t in reversed(self._recent_spoken):
+                if (now - end_t) <= window_s and txt and txt not in out:
+                    out.append(txt)
+        return out
 
     @property
     def is_available(self) -> bool:
@@ -905,11 +932,22 @@ class TtsService:
             return ["windows_local", "deepseek"]
         return ["deepseek", "windows_local"]
 
-    def _notify_speaking(self, speaking: bool) -> None:
+    def _notify_speaking(self, speaking: bool, *, text: str = "") -> None:
+        now = time.monotonic()
         with self._state_lock:
+            if speaking and text:
+                self._current_spoken_text = text
+                self._current_spoken_start_mono = now
             if self._is_speaking == speaking:
                 return
             self._is_speaking = speaking
+            if not speaking:
+                if self._current_spoken_text:
+                    self._recent_spoken.append(
+                        (self._current_spoken_text, self._current_spoken_start_mono, now)
+                    )
+                self._current_spoken_text = ""
+                self._last_spoken_end_mono = now
             cb = self._on_speaking_change
         if cb is not None:
             try:
@@ -1004,7 +1042,7 @@ class TtsService:
                         with self._state_lock:
                             self._active_player = player
                         speaking_notified = True
-                        self._notify_speaking(True)
+                        self._notify_speaking(True, text=text)
                         player.start()
 
                     player.feed(pcm_chunk)
@@ -1311,7 +1349,7 @@ class TtsService:
             self._active_player = player
 
         speaking_notified = True
-        self._notify_speaking(True)
+        self._notify_speaking(True, text=text)
         try:
             player.start()
             player.feed(pcm_bytes)

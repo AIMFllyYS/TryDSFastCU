@@ -13,10 +13,18 @@ from typing import Any
 import httpx
 
 from ..core.config import DISALLOWED_VISION_MODELS, AppConfig, get_api_key
-from ..core.models import ActionSpec, FastTrackResponse, TokenUsage, VerifierVerdict
+from ..core.models import (
+    ActionSpec,
+    FastTrackResponse,
+    PrecisionJudgeVerdict,
+    TokenUsage,
+    VerifierVerdict,
+)
 from .schemas import (
     FAST_ACTION_JSON_SCHEMA,
+    PRECISION_JUDGE_JSON_SCHEMA,
     parse_fast_track_payload,
+    parse_precision_judge_json,
     parse_verifier_verdict_json,
 )
 from .stream_parser import IncrementalActionStreamParser
@@ -517,6 +525,69 @@ class DeepSeekClient:
             total_ms=round(total_ms, 2),
             usage=usage,
             raw_reasoning=raw_reasoning,
+        )
+
+    async def call_precision_judge(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        epoch_id: int,
+        step_id: int,
+        cancel_event: asyncio.Event | None = None,
+    ) -> PrecisionJudgeVerdict:
+        """Fast stateless No-Think Precision Judge returning strict calibrated JSON (~400-800ms)."""
+        model_id = self._config.model.fast_model
+        _assert_vision_model_allowed(model_id, messages)
+        self._ensure_auth_header()
+
+        t0 = time.perf_counter()
+        if cancel_event is not None and cancel_event.is_set():
+            return PrecisionJudgeVerdict(epoch_id=epoch_id, step_id=step_id, verdict="on_track")
+
+        payload: dict[str, Any] = {
+            "model": model_id,
+            "thinking": {"type": "disabled"},
+            "temperature": 0.0,
+            "max_tokens": 256,
+            "stream": False,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": PRECISION_JUDGE_JSON_SCHEMA,
+            },
+            "messages": messages,
+        }
+
+        try:
+            resp = await self._http_client.post("/v1/chat/completions", json=payload)
+        except httpx.HTTPError as exc:
+            raise DeepSeekApiError(0, format_exception_detail(exc)) from exc
+
+        if resp.status_code != 200:
+            msg, req_id = _extract_error_detail(resp.content)
+            raise DeepSeekApiError(resp.status_code, msg, req_id)
+
+        total_ms = (time.perf_counter() - t0) * 1000.0
+        if cancel_event is not None and cancel_event.is_set():
+            return PrecisionJudgeVerdict(
+                epoch_id=epoch_id,
+                step_id=step_id,
+                verdict="on_track",
+                total_ms=round(total_ms, 2),
+            )
+
+        data = resp.json()
+        choices = data.get("choices") or []
+        raw_text = ""
+        if choices and isinstance(choices[0], dict):
+            message = choices[0].get("message") or {}
+            raw_text = str(message.get("content") or "")
+        usage = TokenUsage.from_api_usage(data.get("usage"))
+        return parse_precision_judge_json(
+            raw_text,
+            epoch_id=epoch_id,
+            step_id=step_id,
+            total_ms=round(total_ms, 2),
+            usage=usage,
         )
 
     async def aclose(self) -> None:

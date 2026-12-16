@@ -151,6 +151,112 @@ def test_v040_goal_summary_preserved_across_rollover_and_prompt_hygiene() -> Non
     assert ctx._goal_summary == ""
 
 
+async def test_v050_modular_context_pruning_and_precision_judge_client() -> None:
+    from try_ds_fast_cu.llm import (
+        PRECISION_JUDGE_JSON_SCHEMA,
+        PRECISION_JUDGE_SYSTEM_PROMPT,
+        parse_precision_judge_json,
+    )
+
+    assert PRECISION_JUDGE_JSON_SCHEMA["strict"] is True
+    assert "Zoom Calibration Grid" in PRECISION_JUDGE_SYSTEM_PROMPT
+    assert 600 < len(FAST_TRACK_SYSTEM_PROMPT) < 2200
+    assert "[JUDGE_CALIBRATED_TARGET]" in FAST_TRACK_SYSTEM_PROMPT
+    assert "[AVOID_FAILED_COORDS]" in FAST_TRACK_SYSTEM_PROMPT
+
+    # 1. Modular surgical pruning drops poisoned failed turns & builds failed_coords_summary
+    ctx = ContextManager("fast", max_turns=6, keep_recent_turns=2)
+    ctx.append_user_turn("E1 成功步", epoch_id=1, step_id=1)
+    ctx.append_assistant_turn('{"actions":[{"op":"click","x":110,"y":510}],"say":"点中","done":true}')
+    ctx.append_user_turn("E2 失败步1", epoch_id=2, step_id=1)
+    ctx.append_assistant_turn('{"actions":[{"op":"click","x":203,"y":625}],"say":"点笑脸","done":false}')
+    ctx.mark_last_turn_failed(clicked_xy=(203, 625))
+    ctx.append_user_turn("E2 失败步2", epoch_id=2, step_id=2)
+    ctx.append_assistant_turn('{"actions":[{"op":"click","x":203,"y":625}],"say":"再点笑脸","done":false}')
+    ctx.mark_last_turn_failed(clicked_xy=(203, 625))
+
+    pruned = ctx.prune_failed_turns(epoch_id=2)
+    assert pruned == 2
+    assert ctx.prune_count == 2
+    assert ctx.turn_count == 1  # E1 kept, poisoned E2 clicks purged!
+    assert "(203,625)x2" in ctx.failed_coords_summary
+    msgs_after = ctx.build_messages()
+    assert "203" not in json.dumps(msgs_after, ensure_ascii=False)
+
+    # 2. Calibration image & extra_blocks attach cleanly on next turn
+    cal_img = EncodedImage(jpeg_bytes=b"\xff\xd8\xff\xe0cal", width=768, height=480)
+    pri_img = EncodedImage(jpeg_bytes=b"\xff\xd8\xff\xe0pri", width=1280, height=800)
+    ctx.append_user_turn(
+        "E2 校准步",
+        primary_image=pri_img,
+        calibration_image=cal_img,
+        epoch_id=2,
+        step_id=3,
+        extra_blocks=["[REAL_CURSOR: norm=(203,625) shape=ARROW]", ctx.failed_coords_summary],
+    )
+    last_user = ctx.build_messages()[-1]["content"]
+    assert isinstance(last_user, list)
+    assert sum(1 for b in last_user if b.get("type") == "image_url") == 2
+    assert "Zoom Calibration Grid" in last_user[-1]["text"]
+    assert "[AVOID_FAILED_COORDS:" in last_user[-1]["text"]
+
+    # 3. Parse + live-mock HTTP call_precision_judge (thinking=disabled + strict schema)
+    parsed = parse_precision_judge_json(
+        '{"verdict":"missed_click","prune_failed_turns":true,"calibrated_x":199,"calibrated_y":780,"target_desc":"笑脸图标","reason":"标尺显示在下方"}',
+        epoch_id=2,
+        step_id=3,
+    )
+    assert parsed.verdict == "missed_click"
+    assert parsed.prune_failed_turns is True
+    assert (parsed.calibrated_x, parsed.calibrated_y) == (199, 780)
+
+    captured_payload: dict[str, Any] = {}
+
+    def _mock_handler(request: httpx.Request) -> httpx.Response:
+        captured_payload.update(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "verdict": "missed_click",
+                                    "prune_failed_turns": True,
+                                    "calibrated_x": 199,
+                                    "calibrated_y": 780,
+                                    "target_desc": "笑脸图标",
+                                    "reason": "光标偏上，笑脸在(199,780)",
+                                },
+                                ensure_ascii=False,
+                            )
+                        }
+                    }
+                ],
+                "usage": {"prompt_tokens": 900, "completion_tokens": 45},
+            },
+        )
+
+    client = DeepSeekClient(
+        AppConfig(),
+        api_key="test-key-placeholder",
+        transport=httpx.MockTransport(_mock_handler),
+    )
+    try:
+        res = await client.call_precision_judge(
+            [{"role": "system", "content": PRECISION_JUDGE_SYSTEM_PROMPT}, {"role": "user", "content": "check"}],
+            epoch_id=2,
+            step_id=3,
+        )
+        assert captured_payload["thinking"] == {"type": "disabled"}
+        assert captured_payload["response_format"]["json_schema"]["name"] == "precision_grounding_verdict"
+        assert res.verdict == "missed_click"
+        assert (res.calibrated_x, res.calibrated_y) == (199, 780)
+    finally:
+        await client.aclose()
+
+
 def test_protocol_conformance() -> None:
     cfg = AppConfig()
     ctx = ContextManager("fast")

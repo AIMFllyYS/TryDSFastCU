@@ -385,6 +385,14 @@ class AudioCaptureService:
         """Configure TTS speaker echo gating and post-speech tail hold-off."""
         self._vad.set_echo_gate_config(enabled=enabled, tail_guard_ms=tail_guard_ms)
 
+    def set_barge_in_passthrough(self, enabled: bool) -> None:
+        """Enable/disable always-on voice barge-in passthrough during TTS playback."""
+        self._vad.set_barge_in_passthrough(enabled)
+
+    def set_agent_busy(self, busy: bool) -> None:
+        """Notify VAD when Agent is actively working so fast barge-in probes can fire."""
+        self._vad.set_agent_busy(busy)
+
     @property
     def is_echo_gated(self) -> bool:
         return self._vad.is_echo_gated

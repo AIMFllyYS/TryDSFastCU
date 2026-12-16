@@ -623,3 +623,44 @@ def test_vision_pipeline_default_16x10_q68() -> None:
         assert len(enc_q68.jpeg_bytes) < len(enc_q85.jpeg_bytes)
     finally:
         pipe.close()
+
+
+def test_v050_cursor_state_edge_rulers_and_calibration_zoom_crop(tmp_path: Path) -> None:
+    from try_ds_fast_cu.vision import build_calibration_zoom_crop, get_cursor_state
+
+    # 1. Read-only Win32 cursor state probe (norm, phys, shape) never throws
+    state = get_cursor_state(MonitorSpec(width=2560, height=1600, dpi_scale=1.5))
+    if sys.platform == "win32" and state is not None:
+        (nx, ny), (px, py), shape = state
+        assert 0 <= nx <= 1000 and 0 <= ny <= 1000
+        assert isinstance(px, int) and isinstance(py, int)
+        assert shape in {"ARROW", "HAND", "IBEAM", "WAIT", "CROSS", "SIZE", "UNKNOWN"}
+
+    # 2. Standalone frame renders subtle edge rulers & non-occluding hollow markers
+    bgra = _make_bgra(2560, 1600, (30, 35, 42))
+    frame = CapturedFrame(
+        timestamp_mono=1.0,
+        rel_time_s=0.4,
+        bgra=bgra,
+        width=2560,
+        height=1600,
+        cursor_norm=(203, 625),
+        cursor_phys=(519, 999),
+        cursor_shape="HAND",
+        click_markers=(ClickMarker(index=1, x_norm=203, y_norm=625),),
+    )
+    out_crop = tmp_path / "e18_s2_calib.jpg"
+    zoom_enc = build_calibration_zoom_crop(
+        frame,
+        anchor_norm=(203, 625),
+        click_norm=(203, 625),
+        save_path=out_crop,
+    )
+    assert (zoom_enc.width, zoom_enc.height) == (768, 480)
+    assert zoom_enc.encode_ms < 50.0
+    assert out_crop.is_file()
+    decoded = cv2.imdecode(np.frombuffer(zoom_enc.jpeg_bytes, dtype=np.uint8), cv2.IMREAD_COLOR)
+    assert decoded is not None and decoded.shape == (480, 768, 3)
+    # Header banner + calibration grid rendered bright pixels on top bar
+    assert int(decoded[0:20, 0:400].max()) > 150
+

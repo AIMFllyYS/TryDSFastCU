@@ -1977,6 +1977,152 @@ async def test_v040_stuck_loop_empty_turn_ctrl_a_dedup_and_stuck_input_release(t
     assert len(release_hits) >= 1
 
 
+async def test_v050_precision_judge_pruning_ask_user_guard_and_voice_barge_in(tmp_path: Path) -> None:
+    from try_ds_fast_cu.core.events import DebugToolEvent
+    from try_ds_fast_cu.core.models import PrecisionJudgeVerdict
+    from try_ds_fast_cu.llm.context_manager import ContextManager
+
+    # 1. ask_user MUST NOT be overridden by a concurrent/late Verifier `correct`!
+    asked_once = asyncio.Event()
+
+    async def ask_user_fast(**kwargs: Any) -> FastTrackResponse:
+        act = ActionSpec(op="ask_user", params={"question": "请手动点开表情面板"}, label="询问用户")
+        on_ready = kwargs.get("on_action_ready")
+        if on_ready is not None:
+            await on_ready(act)
+        asked_once.set()
+        return FastTrackResponse(epoch_id=kwargs["epoch_id"], step_id=kwargs["step_id"], actions=[act], say="请确认", done=False, raw_text="{}")
+
+    async def late_correct_verifier(**kwargs: Any) -> VerifierVerdict:
+        await asyncio.wait_for(asked_once.wait(), timeout=2.0)
+        await asyncio.sleep(0.03)
+        return VerifierVerdict(
+            epoch_id=kwargs["epoch_id"],
+            step_id=kwargs["step_id"],
+            status="correct",
+            correction_instruction="继续盲点表情",
+            raw_text='{"status":"correct"}',
+        )
+
+    engine_ask, deps_ask = _make_engine(
+        tmp_path / "ask_guard",
+        llm=FakeLlmClient(fast_handler=ask_user_fast, verifier_handler=late_correct_verifier),
+        max_steps_per_epoch=5,
+    )
+    await engine_ask.submit_text_intent("发表情包")
+    await engine_ask.wait_for_idle(timeout=3.0)
+    # Exactly 1 step executed (ask_user); late Verifier correct did NOT spawn step 2!
+    assert len(deps_ask["executor"].executed) == 1
+    assert deps_ask["executor"].executed[0][0].op == "ask_user"
+    assert engine_ask.state is EngineState.IDLE
+
+    # 2. Concurrent Precision Judge prunes failed turns, injects calibrated coords & emits DebugToolEvent
+    debug_events: list[DebugToolEvent] = []
+    real_fast_ctx = ContextManager("fast", max_turns=6, keep_recent_turns=2)
+    judge_calls: list[int] = []
+
+    async def drift_fast(**kwargs: Any) -> FastTrackResponse:
+        sid = kwargs["step_id"]
+        msgs = kwargs["messages"]
+        if sid <= 2:
+            act = ActionSpec(op="click", params={"x": 203, "y": 625}, label="点偏笑脸")
+            on_ready = kwargs.get("on_action_ready")
+            if on_ready is not None:
+                await on_ready(act)
+            if sid == 2:
+                await asyncio.sleep(0.03)
+            return FastTrackResponse(
+                epoch_id=1,
+                step_id=sid,
+                actions=[act],
+                say="点笑脸",
+                done=False,
+                raw_text='{"actions":[{"op":"click","x":203,"y":625}],"say":"点笑脸","done":false}',
+            )
+        # Step 3 must see Judge's calibrated coordinate AND failed-coord blacklist!
+        last_txt = str(msgs[-1]["content"])
+        assert "199" in last_txt and "780" in last_txt
+        assert "[AVOID_FAILED_COORDS:" in last_txt
+        act = ActionSpec(op="click", params={"x": 199, "y": 780}, label="校准后点笑脸")
+        on_ready = kwargs.get("on_action_ready")
+        if on_ready is not None:
+            await on_ready(act)
+        return FastTrackResponse(epoch_id=1, step_id=sid, actions=[act], say="已校准点中", done=True, raw_text="{}")
+
+    llm_judge = FakeLlmClient(fast_handler=drift_fast)
+
+    async def fake_judge(messages: list[dict[str, Any]], *, epoch_id: int, step_id: int, cancel_event: Any = None) -> PrecisionJudgeVerdict:
+        judge_calls.append(step_id)
+        return PrecisionJudgeVerdict(
+            epoch_id=epoch_id,
+            step_id=step_id,
+            verdict="missed_click",
+            prune_failed_turns=True,
+            calibrated_x=199,
+            calibrated_y=780,
+            target_desc="笑脸图标",
+            reason="标尺显示在(199,780)",
+            total_ms=320.0,
+        )
+
+    llm_judge.call_precision_judge = fake_judge  # type: ignore[attr-defined]
+
+    vis_static = FakeVisionPipeline(burst_diff_mad=0.05)
+    engine_j, deps_j = _make_engine(
+        tmp_path / "judge_run",
+        llm=llm_judge,
+        vision=vis_static,
+        max_steps_per_epoch=5,
+    )
+    engine_j._fast_ctx = real_fast_ctx
+    deps_j["bus"].subscribe(DebugToolEvent, debug_events.append)
+
+    await engine_j.submit_text_intent("点击笑脸图标")
+    await engine_j.wait_for_idle(timeout=4.0)
+    assert len(judge_calls) >= 1
+    assert real_fast_ctx.prune_count >= 1
+    assert any(ev.kind == "judge" for ev in debug_events)
+    assert any(ev.kind == "context_prune" for ev in debug_events)
+    assert any(ev.kind == "tool" and ev.tool_name == "click" for ev in debug_events)
+    assert deps_j["executor"].executed[-1][0].params == {"x": 199, "y": 780}
+
+    # 3. TTS self-echo filter drops speaker echo & preserves real user commands + short-window utterance merge
+    engine_voice, deps_voice = _make_engine(
+        tmp_path / "voice_barge",
+        asr=FakeAsrClient(
+            responses=[
+                "正在打开刚生成的HTML动画",  # self-echo -> must be ignored!
+                "人物名称打错了，那个宇是姓氏最经常用的",
+                "然后含是涵盖的含",  # continuation within merge window -> merged!
+            ]
+        ),
+    )
+    # Seed recent TTS spoken text
+    engine_voice._recent_tts_echo_cache.append((time.monotonic(), "正在打开刚生成的 HTML 动画"))
+    ep_before = engine_voice.current_epoch
+    ep_after_echo = await engine_voice.handle_final_audio(b"\x01\x00" * 3200, duration_s=0.1)
+    assert ep_after_echo == ep_before  # Self-echo dropped cleanly!
+
+    # Launch slow fast_handler so utterance 2 arrives before utterance 1 executes any desktop action
+    slow_gate = asyncio.Event()
+
+    async def slow_fast(**kwargs: Any) -> FastTrackResponse:
+        if kwargs["epoch_id"] == 1:
+            slow_gate.set()
+            await asyncio.sleep(0.5)
+        return FastTrackResponse(epoch_id=kwargs["epoch_id"], step_id=1, actions=[], say="明白", done=True, raw_text="{}")
+
+    deps_voice["llm"]._fast_handler = slow_fast
+    ep1 = await engine_voice.handle_final_audio(b"\x01\x00" * 3200, duration_s=0.1)
+    await asyncio.wait_for(slow_gate.wait(), timeout=1.0)
+    ep2 = await engine_voice.handle_final_audio(b"\x01\x00" * 3200, duration_s=0.1)
+    await engine_voice.wait_for_idle(timeout=3.0)
+    assert ep2 == ep1 + 1
+    assert "人物名称打错了" in engine_voice._epoch_intents[ep2]
+    assert "然后含是涵盖的含" in engine_voice._epoch_intents[ep2]
+
+
+
 
 
 
